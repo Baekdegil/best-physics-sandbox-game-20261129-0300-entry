@@ -681,15 +681,17 @@ function runShot(name) {
     state.readouts = updateChallenges(challenges, world, 0, () => {});
   } else if (name === 'flight') {
     // The cart launched off the ramp, mid-air over the flag, dust behind.
-    // It starts high (GROUND_Y-260) so its arc clears the siege fort's
-    // ledge on the way over the flag.
+    // It starts high (GROUND_Y-250) so its arc clears the siege fort's
+    // roof on the way over the flag — and the sim is frozen at the
+    // staged pose, so the cart is caught mid-arc instead of bouncing
+    // off the fort while the page keeps running.
     demo = buildDemoScene(world);
     cart = demo.cart;
     settle();
     setMotor(true);
     const chassis = world.bodies.find((b) => b.isChassis);
     chassis.x = 1020;
-    chassis.y = GROUND_Y - 260;
+    chassis.y = GROUND_Y - 250;
     chassis.vx = 380;
     chassis.vy = -320;
     for (const w of world.bodies.filter((b) => b.isWheel)) {
@@ -701,6 +703,7 @@ function runShot(name) {
     for (let i = 0; i < 30; i++) stepWorld(world, fixed);
     puff(particles, 1060, GROUND_Y - 120, 30, '#cbb98f', 140);
     state.readouts = updateChallenges(challenges, world, 0, () => {});
+    state.paused = true;
   } else {
     demo = buildDemoScene(world);
     cart = demo.cart;
