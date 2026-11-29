@@ -11,25 +11,33 @@ network.
 ## The game
 
 A small custom physics engine (gravity, impulse collisions with friction and
-restitution, distance/rope/pin joints, wheel motors) powers a building yard:
+restitution, distance/rope/pin/spring joints, wheel motors, buoyant
+balloons) powers a building yard:
 
-- **Build toolbar** — blocks, planks, beams, balls, wheels, ropes, pins and
-  bombs in five materials (wood, steel, rubber, ice, stone). Scroll to rotate,
-  drag to place, grab and throw parts with the mouse.
-- **Three challenges with live readouts** — stack a tower past the red line
-  (11.5 m), bridge the gap so the cart can cross, and drive the cart to the
-  finish flag. A Tumble Score totals your best tower, bridge span, cart run
-  and standing time.
+- **Build toolbar** — blocks, planks, beams, balls, wheels, balloons,
+  ropes, springs, pins and bombs in five materials (wood, steel, rubber,
+  ice, stone). Scroll to rotate, drag to place, grab and throw parts with
+  the mouse. Grid snap lines parts up on a 20 px grid with 15° rotation
+  steps, so towers stand straight.
+- **Four challenges with live readouts** — stack a tower past the red line
+  (11.5 m), bridge the gap so the cart can cross, drive the cart to the
+  finish flag, and float a balloon past the sky line. A Tumble Score totals
+  your best tower, bridge span, cart run, sky lift and standing time.
+  Balloons never count toward the tower or the bridge — they float, so
+  they would hand you both for free.
 - **Break it** — a crane with a wrecking ball, bombs, Moon and zero gravity,
-  wind, slow-mo, and joints that creak, glow red under strain and snap.
+  wind, slow-mo, screen shake on explosions, and joints that creak, glow
+  red under strain and snap. Springs stretch, oscillate and settle; ropes
+  sag; balloons lift whatever you tie to them.
 - **Feel** — weighty impacts, dust and debris particles, synthesised thuds,
   creaks, booms and fanfares (Web Audio, no audio files).
 
 ## Play
 
 Serve `game/` with any static server, or run `node serve.ts` and open
-http://localhost:8080. Keyboard: `1–0` tools, scroll rotates, `G` gravity,
-`W` wind, `Space` pause, `Ctrl+Z` undo, `D` drops the wrecking ball.
+http://localhost:8080. Keyboard: `1–0` tools, `B` balloon, `S` spring,
+scroll rotates, `G` gravity, `W` wind, `Space` pause, `Ctrl+Z` undo,
+`D` drops the wrecking ball.
 
 ## Entry
 

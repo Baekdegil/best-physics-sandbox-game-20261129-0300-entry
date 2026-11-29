@@ -1,6 +1,7 @@
 // render.js — draws the whole scene on one canvas: sky, yard, materials
-// with grain and bolts, ropes that sag, impact dust, and the challenge
-// markers (tower line, gap, finish flag) the player is aiming at.
+// with grain and bolts, ropes that sag, springs that zigzag, balloons,
+// impact dust, screen shake on explosions, and the challenge markers
+// (tower line, sky line, gap, finish flag) the player is aiming at.
 
 import {
   FLAG_X,
@@ -8,6 +9,7 @@ import {
   PIT_LEFT,
   PIT_RIGHT,
   PIT_FLOOR_Y,
+  SKY_LINE_Y,
   TOWER_LINE_Y,
   WORLD_H,
   WORLD_W,
@@ -64,6 +66,23 @@ export function updateParticles(particles, dt) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
   }
+}
+
+function drawGrid(ctx) {
+  // Faint 40 px grid, shown while grid snap is on, so the player can
+  // see the lines their parts will snap to.
+  ctx.strokeStyle = 'rgba(45, 52, 54, 0.10)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 40; x < WORLD_W; x += 40) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, WORLD_H);
+  }
+  for (let y = 40; y < WORLD_H; y += 40) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(WORLD_W, y);
+  }
+  ctx.stroke();
 }
 
 function drawSky(ctx) {
@@ -139,6 +158,20 @@ function drawYard(ctx) {
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('TOWER LINE — 11.5 m', 336, TOWER_LINE_Y - 10);
+  // Sky line: float a balloon past here. It starts clear of the
+  // toolbar so the label is never hidden behind it.
+  ctx.strokeStyle = 'rgba(0, 184, 148, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.moveTo(100, SKY_LINE_Y);
+  ctx.lineTo(320, SKY_LINE_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#00967c';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('SKY LINE — lift a balloon past here', 106, SKY_LINE_Y - 10);
   // Gap label, in the sky above the gap where the action bar cannot hide it.
   ctx.fillStyle = 'rgba(40, 32, 22, 0.75)';
   ctx.font = 'bold 15px system-ui, sans-serif';
@@ -230,6 +263,25 @@ function drawBody(ctx, b) {
       ctx.beginPath();
       ctx.arc(0, 0, 5, 0, Math.PI * 2);
       ctx.fill();
+    } else if (b.isBalloon) {
+      // A pink balloon: shine, a knot and a string hanging below it.
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.arc(-b.r * 0.32, -b.r * 0.38, b.r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d6307e';
+      ctx.beginPath();
+      ctx.moveTo(-6, b.r - 2);
+      ctx.lineTo(6, b.r - 2);
+      ctx.lineTo(0, b.r + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#2d3436';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, b.r + 8);
+      ctx.quadraticCurveTo(6, b.r + 18, 0, b.r + 28);
+      ctx.stroke();
     } else if (b.isBomb) {
       ctx.fillStyle = '#f5f6fa';
       ctx.beginPath();
@@ -303,7 +355,7 @@ function drawJoints(ctx, world) {
       pbx = b.x + j.bx * cb - j.by * sb;
       pby = b.y + j.bx * sb + j.by * cb;
     }
-    // Ropes sag; rods stay straight.
+    // Ropes sag; springs zigzag; rods stay straight.
     ctx.strokeStyle =
       j.strain > 0.28
         ? `rgba(214, 48, 49, ${0.5 + j.strain})`
@@ -315,6 +367,28 @@ function drawJoints(ctx, world) {
       const mx = (pax + pbx) / 2;
       const my = (pay + pby) / 2 + Math.hypot(pbx - pax, pby - pay) * 0.08 + 8;
       ctx.quadraticCurveTo(mx, my, pbx, pby);
+    } else if (j.kind === 'spring') {
+      // A coil: short straight leads, then a zigzag between the anchors.
+      const dx = pbx - pax;
+      const dy = pby - pay;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy;
+      const py = ux;
+      const coils = 6;
+      const lead = Math.min(14, len * 0.15);
+      const sx = pax + ux * lead;
+      const sy = pay + uy * lead;
+      const ex = pbx - ux * lead;
+      const ey = pby - uy * lead;
+      ctx.lineTo(sx, sy);
+      for (let i = 1; i <= coils * 2; i++) {
+        const t = i / (coils * 2);
+        const off = (i % 2 === 1 ? 8 : -8) * (i === coils * 2 ? 0 : 1);
+        ctx.lineTo(sx + (ex - sx) * t + px * off, sy + (ey - sy) * t + py * off);
+      }
+      ctx.lineTo(pbx, pby);
     } else {
       ctx.lineTo(pbx, pby);
     }
@@ -341,9 +415,17 @@ function drawParticles(ctx, particles) {
   ctx.globalAlpha = 1;
 }
 
-export function renderScene(ctx, world, particles, ghost) {
-  ctx.clearRect(0, 0, WORLD_W, WORLD_H);
+export function renderScene(ctx, world, particles, ghost, opts = {}) {
+  // opts.shake: screen shake in pixels after an explosion, decaying in
+  // the caller. opts.snap: draw the placement grid while snap is on.
+  const shake = opts.shake || 0;
+  ctx.save();
+  if (shake > 0) {
+    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  }
+  ctx.clearRect(-20, -20, WORLD_W + 40, WORLD_H + 40);
   drawSky(ctx);
+  if (opts.snap) drawGrid(ctx);
   drawYard(ctx);
   drawJoints(ctx, world);
   for (const b of world.bodies) {
@@ -366,7 +448,7 @@ export function renderScene(ctx, world, particles, ghost) {
     ctx.globalAlpha = 0.55;
     ctx.translate(ghost.x, ghost.y);
     ctx.rotate(ghost.angle);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = ghost.balloon ? '#e84393' : '#ffffff';
     ctx.strokeStyle = '#2d3436';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -375,10 +457,18 @@ export function renderScene(ctx, world, particles, ghost) {
       ctx.arc(0, 0, ghost.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      if (ghost.balloon) {
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(0, ghost.r);
+        ctx.quadraticCurveTo(6, ghost.r + 12, 0, ghost.r + 24);
+        ctx.stroke();
+      }
     } else {
       ctx.fillRect(-ghost.w / 2, -ghost.h / 2, ghost.w, ghost.h);
       ctx.strokeRect(-ghost.w / 2, -ghost.h / 2, ghost.w, ghost.h);
     }
     ctx.restore();
   }
+  ctx.restore();
 }

@@ -18,6 +18,7 @@ export const PIT_RIGHT = 1040;
 export const PIT_FLOOR_Y = 786;
 export const FLAG_X = 1215;
 export const TOWER_LINE_Y = 240;
+export const SKY_LINE_Y = 180;
 export const CART_START_X = 560;
 export const PX_PER_M = 40;
 
@@ -242,6 +243,20 @@ export function spawnPart(world, kind, x, y, angle, material) {
     body.isWheel = true;
   } else if (kind === 'beam') {
     body = makeBody({ shape: 'box', x, y, w: 220, h: 16, angle, ...base });
+  } else if (kind === 'balloon') {
+    body = makeBody({
+      shape: 'circle',
+      x,
+      y,
+      r: 30,
+      angle,
+      material: 'rubber',
+      density: 0.2,
+      friction: 0.3,
+      restitution: 0.6,
+      color: '#e84393',
+    });
+    body.isBalloon = true;
   } else if (kind === 'bomb') {
     body = makeBody({
       shape: 'circle',
@@ -322,6 +337,8 @@ export function buildDemoScene(world) {
   // Two planks already reaching into the gap, inviting a bridge.
   spawnPart(world, 'plank', 800, GROUND_Y - 60, -0.18, 'wood');
   spawnPart(world, 'plank', 900, GROUND_Y - 110, 0.12, 'wood');
+  // One free balloon drifting up by the crane, showing the lift.
+  spawnPart(world, 'balloon', 150, 420, 0, 'rubber');
   return { cart };
 }
 
@@ -342,6 +359,7 @@ export function snapshotWorld(world) {
       color: b.color,
       isWheel: !!b.isWheel,
       isBomb: !!b.isBomb,
+      isBalloon: !!b.isBalloon,
       isChassis: !!b.isChassis,
       isWreckingBall: !!b.isWreckingBall,
     })),
@@ -391,6 +409,7 @@ export function restoreWorld(world, snap) {
     });
     body.isWheel = s.isWheel;
     body.isBomb = s.isBomb;
+    body.isBalloon = s.isBalloon;
     body.isChassis = s.isChassis;
     body.isWreckingBall = s.isWreckingBall;
     addBody(world, body);

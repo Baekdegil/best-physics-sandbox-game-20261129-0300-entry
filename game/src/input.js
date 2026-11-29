@@ -1,7 +1,9 @@
 // input.js — mouse and keyboard control for the sandbox.
-// Tools: block, plank, beam, ball, wheel, rope, pin, bomb, grab, erase.
-// The mouse places parts (scroll to rotate), drags bodies with a spring,
-// draws ropes between two anchors, pins parts to the world, and erases.
+// Tools: block, plank, beam, ball, wheel, balloon, rope, spring, pin,
+// bomb, grab, erase. The mouse places parts (scroll to rotate), drags
+// bodies with a spring, draws ropes and springs between two anchors,
+// pins parts to the world, and erases. Grid snap lines parts up on a
+// 20 px grid and snaps rotation to 15° steps, so towers stand straight.
 
 import { addJoint, makeJoint, removeBody } from './physics.js';
 import { spawnPart } from './world.js';
@@ -12,14 +14,18 @@ export const TOOLS = [
   { id: 'beam', key: '3', label: 'Beam', hint: 'Click to place a long beam' },
   { id: 'ball', key: '4', label: 'Ball', hint: 'Click to drop a bouncy ball' },
   { id: 'wheel', key: '5', label: 'Wheel', hint: 'Click to place a wheel — join it to a cart' },
+  { id: 'balloon', key: 'b', label: 'Balloon', hint: 'Click to float a balloon — rope it to a crate and lift it' },
   { id: 'rope', key: '6', label: 'Rope', hint: 'Drag from one part to another to tie a rope' },
+  { id: 'spring', key: 's', label: 'Spring', hint: 'Drag from one part to another to join them with a spring' },
   { id: 'pin', key: '7', label: 'Pin', hint: 'Click a part to nail it to the sky' },
   { id: 'bomb', key: '8', label: 'Bomb', hint: 'Click to plant a bomb — it blows in a second' },
   { id: 'grab', key: '9', label: 'Grab', hint: 'Drag parts around and throw them' },
   { id: 'erase', key: '0', label: 'Erase', hint: 'Click a part to remove it' },
 ];
 
-export const SPAWN_TOOLS = ['block', 'plank', 'beam', 'ball', 'wheel', 'bomb'];
+export const SPAWN_TOOLS = ['block', 'plank', 'beam', 'ball', 'wheel', 'bomb', 'balloon'];
+export const LINK_TOOLS = ['rope', 'spring'];
+export const GRID_PX = 20;
 
 export function pointInBody(b, x, y) {
   if (b.shape === 'circle') {
@@ -84,6 +90,11 @@ export function bindInput(canvas, ctl) {
       return;
     }
     ctl.pushUndo();
+    // Grid snap lines parts up on a 20 px grid so towers stand straight.
+    if (ctl.snap) {
+      x = Math.round(x / GRID_PX) * GRID_PX;
+      y = Math.round(y / GRID_PX) * GRID_PX;
+    }
     const body = spawnPart(ctl.world, ctl.tool, x, y, ctl.angle, ctl.material);
     if (body) ctl.onSpawn(body);
   }
@@ -146,7 +157,7 @@ export function bindInput(canvas, ctl) {
       }
       return;
     }
-    if (ctl.tool === 'rope') {
+    if (LINK_TOOLS.includes(ctl.tool)) {
       const body = pickBody(ctl.world, p.x, p.y);
       state.ropeStart = body
         ? { body, anchor: localAnchor(body, p.x, p.y), x: p.x, y: p.y }
@@ -177,44 +188,49 @@ export function bindInput(canvas, ctl) {
   canvas.addEventListener('pointerup', (e) => {
     const p = toWorld(e);
     state.down = false;
-    if (ctl.tool === 'rope' && state.ropeStart) {
+    if (LINK_TOOLS.includes(ctl.tool) && state.ropeStart) {
       const start = state.ropeStart;
       const endBody = pickBody(ctl.world, p.x, p.y);
       const startBody = start.body;
+      const isSpring = ctl.tool === 'spring';
+      const kind = isSpring ? 'spring' : 'rope';
+      const rest = Math.hypot(p.x - start.x, p.y - start.y);
       if (startBody && endBody && startBody !== endBody) {
         ctl.pushUndo();
         const ea = localAnchor(endBody, p.x, p.y);
         addJoint(
           ctl.world,
-          makeJoint('rope', {
+          makeJoint(kind, {
             a: startBody,
             b: endBody,
             ax: start.anchor.x,
             ay: start.anchor.y,
             bx: ea.x,
             by: ea.y,
-            rest: Math.hypot(p.x - start.x, p.y - start.y),
-            breakStrain: 0.5,
-            color: '#2e2a24',
+            rest,
+            breakStrain: isSpring ? 10 : 0.5,
+            stiffness: 160,
+            color: isSpring ? '#0984e3' : '#2e2a24',
           }),
         );
-        ctl.toast('Rope tied.');
+        ctl.toast(isSpring ? 'Spring joined.' : 'Rope tied.');
       } else if (startBody && !endBody) {
         ctl.pushUndo();
         addJoint(
           ctl.world,
-          makeJoint('rope', {
+          makeJoint(kind, {
             a: startBody,
             ax: start.anchor.x,
             ay: start.anchor.y,
             wx: p.x,
             wy: p.y,
-            rest: Math.hypot(p.x - start.x, p.y - start.y),
-            breakStrain: 0.5,
-            color: '#2e2a24',
+            rest,
+            breakStrain: isSpring ? 10 : 0.5,
+            stiffness: 160,
+            color: isSpring ? '#0984e3' : '#2e2a24',
           }),
         );
-        ctl.toast('Rope tied to the sky.');
+        ctl.toast(isSpring ? 'Spring tied to the sky.' : 'Rope tied to the sky.');
       }
       state.ropeStart = null;
     }
@@ -234,6 +250,10 @@ export function bindInput(canvas, ctl) {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     ctl.angle += (e.deltaY > 0 ? 1 : -1) * (Math.PI / 12);
+    // With grid snap on, rotation snaps to 15° steps as well.
+    if (ctl.snap) {
+      ctl.angle = Math.round(ctl.angle / (Math.PI / 12)) * (Math.PI / 12);
+    }
     if (ctl.angle > Math.PI) ctl.angle -= Math.PI * 2;
     if (ctl.angle < -Math.PI) ctl.angle += Math.PI * 2;
   }, { passive: false });
@@ -243,7 +263,7 @@ export function bindInput(canvas, ctl) {
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    const tool = TOOLS.find((t) => t.key === e.key);
+    const tool = TOOLS.find((t) => t.key === e.key.toLowerCase());
     if (tool) {
       ctl.setTool(tool.id);
       return;
@@ -278,6 +298,7 @@ export function ghostFor(tool, angle, material) {
   if (tool === 'beam') return { visible: true, shape: 'box', w: 220, h: 16, angle };
   if (tool === 'ball') return { visible: true, shape: 'circle', r: 27, angle: 0 };
   if (tool === 'wheel') return { visible: true, shape: 'circle', r: 30, angle: 0 };
+  if (tool === 'balloon') return { visible: true, shape: 'circle', r: 30, angle: 0, balloon: true };
   if (tool === 'bomb') return { visible: true, shape: 'circle', r: 20, angle: 0 };
   return { visible: false };
 }

@@ -10,6 +10,7 @@ import {
   GROUND_Y,
   PX_PER_M,
   restoreWorld,
+  SKY_LINE_Y,
   snapshotWorld,
   spawnPart,
   WORLD_H,
@@ -35,6 +36,7 @@ import {
 import {
   bridgeSpanPct,
   cartDistanceM,
+  liftHeightM,
   makeChallenges,
   resetChallenges,
   towerHeightM,
@@ -65,13 +67,15 @@ const state = {
   angle: 0,
   paused: false,
   slowMo: false,
+  snap: false,
+  shake: 0,
   gravityMode: 0, // 0 normal, 1 low, 2 zero
   windMode: 0, // 0 off, 1 left, 2 right
   motorOn: false,
   mouse: { x: 640, y: 400 },
   grab: null,
   toastTimer: 0,
-  readouts: { height: 0, span: 0, dist: 0 },
+  readouts: { height: 0, span: 0, dist: 0, lift: 0 },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -119,6 +123,12 @@ function setTool(id) {
   });
   const tool = TOOLS.find((t) => t.id === id);
   $('hint').textContent = tool ? tool.hint : '';
+}
+
+function toggleSnap() {
+  state.snap = !state.snap;
+  $('grid-btn').textContent = state.snap ? '▦ Grid: On' : '▦ Grid: Off';
+  toast(state.snap ? 'Grid snap on — parts line up on the grid.' : 'Grid snap off.');
 }
 
 function cycleGravity() {
@@ -208,6 +218,9 @@ const ctl = {
   get material() {
     return state.material;
   },
+  get snap() {
+    return state.snap;
+  },
   get mouse() {
     return state.mouse;
   },
@@ -269,7 +282,11 @@ function toolIcon(id) {
     ball: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>',
     wheel:
       '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
+    balloon:
+      '<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="7"/><path d="M12 16l-2 3h4zM12 19q2 2 0 3" fill="none"/></svg>',
     rope: '<svg viewBox="0 0 24 24"><path d="M4 20 Q12 4 20 6" fill="none"/></svg>',
+    spring:
+      '<svg viewBox="0 0 24 24"><path d="M4 12h3l2-5 3 10 3-10 2 5h3" fill="none"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5" fill="none"/></svg>',
     bomb: '<svg viewBox="0 0 24 24"><circle cx="11" cy="14" r="7"/><path d="M15 8l3-3" fill="none"/></svg>',
     grab: '<svg viewBox="0 0 24 24"><path d="M8 12V6a2 2 0 014 0v5V5a2 2 0 014 0v6V7a2 2 0 014 0v8a7 7 0 01-7 7h-1a7 7 0 01-6-3l-2-4a2 2 0 013-2l1 1z" fill="none"/></svg>',
@@ -298,6 +315,7 @@ $('slowmo-btn').addEventListener('click', () => {
   state.slowMo = !state.slowMo;
   $('slowmo-btn').textContent = state.slowMo ? 'Slow-mo: On' : 'Slow-mo';
 });
+$('grid-btn').addEventListener('click', toggleSnap);
 setTool('block');
 
 function applyGrab(dt) {
@@ -330,6 +348,7 @@ function tickBombs(dt) {
       const { x, y } = b;
       removeBody(world, b);
       explode(world, x, y, 260, 26);
+      state.shake = 14;
       burst(particles, x, y, 46, ['#e17055', '#fdcb6e', '#d63031', '#636e72']);
       playBoom(audio);
     }
@@ -359,12 +378,15 @@ function updateHud() {
   $('tower-val').textContent = `${r.height.toFixed(1)} m / ${(11.5).toFixed(1)} m`;
   $('bridge-val').textContent = `${r.span}%`;
   $('cart-val').textContent = `${r.dist.toFixed(1)} m`;
+  $('lift-val').textContent = `${r.lift.toFixed(1)} m`;
   $('tower-bar').style.width = `${Math.min(100, (r.height / 11.5) * 100)}%`;
   $('bridge-bar').style.width = `${r.span}%`;
   $('cart-bar').style.width = `${Math.min(100, (r.dist / ((FLAG_X - CART_START_X) / PX_PER_M)) * 100)}%`;
+  $('lift-bar').style.width = `${Math.min(100, (r.lift / ((GROUND_Y - SKY_LINE_Y) / PX_PER_M)) * 100)}%`;
   $('tower-card').classList.toggle('done', challenges.tower.done);
   $('bridge-card').classList.toggle('done', challenges.bridge.done);
   $('cart-card').classList.toggle('done', challenges.cart.done);
+  $('lift-card').classList.toggle('done', challenges.lift.done);
   $('parts-val').textContent = String(
     world.bodies.filter((b) => !b.static).length,
   );
@@ -391,7 +413,11 @@ function frame(now) {
     ghost.x = state.mouse.x;
     ghost.y = state.mouse.y;
   }
-  renderScene(ctx, world, particles, ghost);
+  state.shake = Math.max(0, state.shake - dt * 30);
+  renderScene(ctx, world, particles, ghost, {
+    shake: state.shake,
+    snap: state.snap,
+  });
   if (now - hudAt > 120) {
     updateHud();
     hudAt = now;
@@ -413,9 +439,25 @@ function runShot(name) {
   if (name === 'cover') {
     // Tower mid-collapse, caught in the blast: the wrecking ball
     // smashes in, then a bomb at the tower's foot goes off, and the
-    // shot is taken while blocks are still in the air.
+    // shot is taken while blocks are still in the air. A beam dangles
+    // from a spring tied to the sky, and a balloon drifts up past it.
     demo = buildDemoScene(world);
     cart = demo.cart;
+    const beam = spawnPart(world, 'beam', 300, 330, 0.2, 'metal');
+    addJoint(
+      world,
+      makeJoint('spring', {
+        a: beam,
+        ax: 0,
+        ay: 0,
+        wx: 300,
+        wy: 210,
+        rest: 110,
+        breakStrain: 10,
+        stiffness: 160,
+        color: '#0984e3',
+      }),
+    );
     const ball = world.bodies.find((b) => b.isWreckingBall);
     ball.vx = 560;
     ball.vy = -60;
@@ -427,6 +469,7 @@ function runShot(name) {
       }
       if (i === 40) {
         explode(world, 360, GROUND_Y - 80, 280, 40);
+        state.shake = 14;
         burst(particles, 360, GROUND_Y - 80, 40, [
           '#e17055',
           '#fdcb6e',
@@ -439,36 +482,61 @@ function runShot(name) {
     state.readouts = updateChallenges(challenges, world, 0, () => {});
     burst(particles, 360, 420, 26, ['#cbb98f', '#b07a3f', '#8a5a28']);
   } else if (name === 'build') {
-    // A half-built tower with a plank ghost about to be placed, and the
-    // toolbar on the left — the build moment.
+    // The build moment, with the new tools: a balloon roped to a crate
+    // is lifting it off the ground while the player places the next
+    // balloon with grid snap on — toolbar, ghost and grid all visible.
     demo = buildDemoScene(world);
     cart = demo.cart;
     settle();
-    setTool('plank');
-    state.angle = 0.35;
-    state.mouse = { x: 360, y: 300 };
+    // The lift happens clear of the tower (x 700, by the gap), so the
+    // rising balloon cannot clip the tower on its way up.
+    const balloon = spawnPart(world, 'balloon', 700, 470, 0, 'rubber');
+    const crate = spawnPart(world, 'block', 700, 620, 0, 'wood');
+    addJoint(
+      world,
+      makeJoint('rope', {
+        a: balloon,
+        b: crate,
+        ax: 0,
+        ay: 26,
+        bx: 0,
+        by: -30,
+        rest: 120,
+        breakStrain: 0.5,
+        color: '#2e2a24',
+      }),
+    );
+    for (let i = 0; i < 240; i++) stepWorld(world, fixed);
+    setTool('balloon');
+    state.snap = true;
+    $('grid-btn').textContent = '▦ Grid: On';
+    state.angle = 0;
+    state.mouse = { x: 560, y: 380 };
     state.readouts = updateChallenges(challenges, world, 0, () => {});
-    const ghost = ghostFor('plank', 0.35, 'wood');
+    const ghost = ghostFor('balloon', 0, 'wood');
     renderScene(ctx, world, particles, {
       ...ghost,
-      x: 360,
-      y: 300,
+      x: 560,
+      y: 380,
       visible: true,
-    });
+    }, { snap: true });
     updateHud();
     document.title = 'SHOT-READY';
     return;
   } else if (name === 'bridge') {
     // A pinned plank deck spanning the gap — pins are the game's own
     // pin tool — tower still standing, cart parked at the near end.
+    // A spring ties a steel beam to the deck, showing the new tool.
     demo = buildDemoScene(world);
     cart = demo.cart;
     settle();
     // A single plank cannot cantilever across the gap, so the deck is
     // pinned at both ends, exactly as a player pins it. Planks sit
     // 2 px apart so none spawns touching its neighbour.
+    const deck = [];
     for (const px of [800, 952, 1104]) {
       const plank = spawnPart(world, 'plank', px, GROUND_Y - 12, 0, 'wood');
+      deck.push(plank);
       for (const end of [-70, 70]) {
         addJoint(
           world,
@@ -485,7 +553,40 @@ function runShot(name) {
         );
       }
     }
-    spawnPart(world, 'beam', 952, GROUND_Y - 40, 0, 'metal');
+    const beam = spawnPart(world, 'beam', 952, GROUND_Y - 40, 0, 'metal');
+    // The beam is pinned at both ends like the deck, so its weight hangs
+    // on the pins — the spring then just ties beam to deck, as a player
+    // would rig it, without dragging the deck out of level.
+    for (const end of [-105, 105]) {
+      addJoint(
+        world,
+        makeJoint('pin', {
+          a: beam,
+          ax: end,
+          ay: 0,
+          wx: 952 + end,
+          wy: GROUND_Y - 40,
+          rest: 0,
+          breakStrain: 0.35,
+          color: '#6c5ce7',
+        }),
+      );
+    }
+    addJoint(
+      world,
+      makeJoint('spring', {
+        a: beam,
+        b: deck[1],
+        ax: 0,
+        ay: 0,
+        bx: 0,
+        by: 0,
+        rest: 28,
+        breakStrain: 10,
+        stiffness: 160,
+        color: '#0984e3',
+      }),
+    );
     for (let i = 0; i < 150; i++) stepWorld(world, fixed);
     state.readouts = updateChallenges(challenges, world, 0, () => {});
   } else if (name === 'flight') {
@@ -514,7 +615,10 @@ function runShot(name) {
     settle();
   }
   updateHud();
-  renderScene(ctx, world, particles, null);
+  renderScene(ctx, world, particles, null, {
+    shake: state.shake,
+    snap: state.snap,
+  });
   document.title = 'SHOT-READY';
 }
 
@@ -556,6 +660,29 @@ function runSelfTest() {
       const c3 = buildCart(w3, 400, GROUND_Y - 62, true);
       for (let i = 0; i < 180; i++) stepWorld(w3, 1 / 60);
       return c3.chassis.x > 480;
+    })(), '');
+    check('spring pulls two bodies together', (() => {
+      const w4 = makeWorld();
+      const a = spawnPart(w4, 'block', 400, 300, 0, 'wood');
+      const b = spawnPart(w4, 'block', 600, 300, 0, 'wood');
+      addJoint(w4, makeJoint('spring', {
+        a, b, ax: 0, ay: 0, bx: 0, by: 0,
+        rest: 40, breakStrain: 10, stiffness: 160,
+      }));
+      for (let i = 0; i < 120; i++) stepWorld(w4, 1 / 60);
+      return Math.hypot(b.x - a.x, b.y - a.y) < 180;
+    })(), '');
+    check('balloon rises against gravity', (() => {
+      const w5 = makeWorld();
+      const balloon = spawnPart(w5, 'balloon', 640, 500, 0, 'rubber');
+      for (let i = 0; i < 120; i++) stepWorld(w5, 1 / 60);
+      return balloon.y < 480 && balloon.y >= 80;
+    })(), '');
+    check('sky lift measures balloon height', (() => {
+      const w6 = makeWorld();
+      const balloon = spawnPart(w6, 'balloon', 640, 500, 0, 'rubber');
+      for (let i = 0; i < 120; i++) stepWorld(w6, 1 / 60);
+      return liftHeightM(w6) > 3;
     })(), '');
   } catch (err) {
     check('self-test ran without throwing', false, String(err));
@@ -630,6 +757,37 @@ function runUiTest() {
       wrecking && Math.abs(wrecking.vx) > 50,
       `vx=${wrecking ? wrecking.vx.toFixed(0) : 'none'}`,
     );
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'b', bubbles: true }),
+    );
+    check('keyboard B selects the balloon tool', state.tool === 'balloon', state.tool);
+    const n3 = dynamicCount();
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: rect.left + 700,
+        clientY: rect.top + 300,
+        bubbles: true,
+        pointerId: 2,
+      }),
+    );
+    const lastBody = world.bodies[world.bodies.length - 1];
+    check(
+      'clicking the canvas spawns a balloon',
+      dynamicCount() === n3 + 1 && lastBody.isBalloon === true,
+      `${n3} -> ${dynamicCount()}`,
+    );
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', bubbles: true }),
+    );
+    check('keyboard S selects the spring tool', state.tool === 'spring', state.tool);
+    document.getElementById('grid-btn').click();
+    check(
+      'grid button turns snap on',
+      state.snap === true,
+      document.getElementById('grid-btn').textContent,
+    );
+    document.getElementById('grid-btn').click();
+    check('grid button turns snap off again', state.snap === false);
   } catch (err) {
     check('ui test ran without throwing', false, String(err));
   }

@@ -1,6 +1,8 @@
 // challenges.js — the goals beyond free play, and the visible result of
-// what the player builds: tower height, bridge span, cart distance, and
-// a total Tumble Score. Each challenge tracks its best ever this session.
+// what the player builds: tower height, bridge span, cart distance, sky
+// lift, and a total Tumble Score. Each challenge tracks its best ever
+// this session. Balloons never count toward the tower or the bridge:
+// they float, so they would hand the player both for free.
 
 import {
   CART_START_X,
@@ -9,6 +11,7 @@ import {
   PIT_LEFT,
   PIT_RIGHT,
   PX_PER_M,
+  SKY_LINE_Y,
   TOWER_LINE_Y,
 } from './world.js';
 
@@ -17,6 +20,7 @@ export function makeChallenges() {
     tower: { bestM: 0, done: false, label: 'Tower' },
     bridge: { bestPct: 0, done: false, label: 'Bridge' },
     cart: { bestM: 0, done: false, label: 'Cart run' },
+    lift: { bestM: 0, done: false, label: 'Sky lift' },
     score: 0,
     standingSeconds: 0,
     lastStandingAt: 0,
@@ -26,7 +30,7 @@ export function makeChallenges() {
 function highestDynamicTop(world) {
   let top = GROUND_Y;
   for (const b of world.bodies) {
-    if (b.static) continue;
+    if (b.static || b.isBalloon) continue;
     const half =
       b.shape === 'circle' ? b.r : Math.hypot(b.w, b.h) / 2;
     const bodyTop = b.y - half;
@@ -40,13 +44,23 @@ export function towerHeightM(world) {
   return Math.max(0, (GROUND_Y - top) / PX_PER_M);
 }
 
+export function liftHeightM(world) {
+  // How high the highest balloon has floated, in metres above the ground.
+  let best = 0;
+  for (const b of world.bodies) {
+    if (!b.isBalloon) continue;
+    best = Math.max(best, (GROUND_Y - (b.y - b.r)) / PX_PER_M);
+  }
+  return best;
+}
+
 export function bridgeSpanPct(world) {
   // A body counts for the bridge when it overlaps the gap horizontally
   // and sits above the pit floor. The span is the covered fraction of
   // the gap's width, measured from the union of body intervals.
   const intervals = [];
   for (const b of world.bodies) {
-    if (b.static) continue;
+    if (b.static || b.isBalloon) continue;
     const half =
       b.shape === 'circle'
         ? b.r
@@ -117,6 +131,12 @@ export function updateChallenges(ch, world, now, onComplete) {
     ch.cart.done = true;
     onComplete('Cart run', `reached the finish flag, ${dist.toFixed(1)} m!`);
   }
+  const lift = liftHeightM(world);
+  if (lift > ch.lift.bestM) ch.lift.bestM = lift;
+  if (!ch.lift.done && lift >= (GROUND_Y - SKY_LINE_Y) / PX_PER_M) {
+    ch.lift.done = true;
+    onComplete('Sky lift', `a balloon floated past the sky line, ${lift.toFixed(1)} m!`);
+  }
   // A tower that stays up earns standing time.
   const top = highestDynamicTop(world);
   const standing = top < TOWER_LINE_Y + 120 && height > 4;
@@ -127,9 +147,10 @@ export function updateChallenges(ch, world, now, onComplete) {
     ch.tower.bestM * 120 +
       ch.bridge.bestPct * 6 +
       ch.cart.bestM * 90 +
+      ch.lift.bestM * 60 +
       Math.min(300, ch.standingSeconds * 4),
   );
-  return { height, span, dist };
+  return { height, span, dist, lift };
 }
 
 export function resetChallenges(ch) {
@@ -139,6 +160,8 @@ export function resetChallenges(ch) {
   ch.bridge.done = false;
   ch.cart.bestM = 0;
   ch.cart.done = false;
+  ch.lift.bestM = 0;
+  ch.lift.done = false;
   ch.score = 0;
   ch.standingSeconds = 0;
 }

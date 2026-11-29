@@ -96,13 +96,13 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 7px 2px 6px;
+  gap: 1px;
+  padding: 5px 2px 4px;
   background: rgba(255, 255, 255, 0.92);
   border: 2px solid rgba(45, 52, 54, 0.25);
   border-radius: 10px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
   color: #2d3436;
 }
@@ -112,20 +112,22 @@ html, body {
   border-color: #e17055;
   box-shadow: 0 0 0 2px rgba(225, 112, 85, 0.45);
 }
-.tool-btn svg { width: 24px; height: 24px; stroke: #2d3436; stroke-width: 2; fill: #b07a3f; }
+.tool-btn svg { width: 20px; height: 20px; stroke: #2d3436; stroke-width: 2; fill: #b07a3f; }
 .tool-btn[data-tool="ball"] svg,
 .tool-btn[data-tool="wheel"] svg { fill: #c0392b; }
+.tool-btn[data-tool="balloon"] svg { fill: #e84393; }
 .tool-btn[data-tool="bomb"] svg { fill: #2d3436; }
 .tool-btn[data-tool="rope"] svg,
+.tool-btn[data-tool="spring"] svg,
 .tool-btn[data-tool="pin"] svg,
 .tool-btn[data-tool="grab"] svg,
 .tool-btn[data-tool="erase"] svg { fill: none; }
 
 #material-box {
   position: absolute;
-  left: 10px;
-  top: 664px;
-  width: 172px;
+  right: 10px;
+  top: 372px;
+  width: 250px;
   background: rgba(255, 255, 255, 0.92);
   border: 2px solid rgba(45, 52, 54, 0.25);
   border-radius: 10px;

@@ -1,6 +1,7 @@
 // physics.js — a small 2D rigid-body engine for Tumbleworks.
 // Circles and boxes, gravity, impulse collisions with friction and
-// restitution, distance / rope / pin joints, wheel motors, explosions.
+// restitution, distance / rope / pin / spring joints, wheel motors,
+// buoyant balloons, explosions.
 // No dependencies, no network. Units are pixels, seconds and kilograms-ish.
 
 const VEC_EPS = 1e-9;
@@ -345,7 +346,7 @@ function solveContact(c, dt) {
 export function makeJoint(kind, opts) {
   return {
     id: nextJointId++,
-    kind, // 'distance' | 'rope' | 'pin' | 'axle'
+    kind, // 'distance' | 'rope' | 'pin' | 'axle' | 'spring'
     a: opts.a,
     b: opts.b || null,
     ax: opts.ax ?? 0, // local anchor on a
@@ -361,6 +362,7 @@ export function makeJoint(kind, opts) {
     broken: false,
     motor: opts.motor ?? 0, // target angular speed for axle joints
     motorOn: !!opts.motorOn,
+    stiffness: opts.stiffness ?? 160, // spring constant for spring joints
     color: opts.color || '#3a2f22',
   };
 }
@@ -384,6 +386,9 @@ function jointWorldPoints(j) {
 }
 
 function solveJoint(j) {
+  // Springs are force-based, solved in stepOnce: a positional pass
+  // would make them rigid, and a spring that cannot stretch is a rod.
+  if (j.kind === 'spring') return 0;
   const a = j.a;
   const b = j.b;
   const { pax, pay, pbx, pby } = jointWorldPoints(j);
@@ -500,11 +505,49 @@ function stepOnce(world, dt) {
       wheel.angVel += clamp(diff, -6 * dt * 60, 6 * dt * 60) * 0.25;
     }
   }
+  // Springs: equal and opposite impulses along the spring, so they
+  // stretch, oscillate and settle instead of holding rigid. Damping
+  // on the relative speed along the spring keeps them from bouncing
+  // forever. A spring pinned to the sky (b null) pulls only its body.
+  for (const j of world.joints) {
+    if (j.kind !== 'spring' || j.broken) continue;
+    const { pax, pay, pbx, pby } = jointWorldPoints(j);
+    const dx = pbx - pax;
+    const dy = pby - pay;
+    const dist = Math.hypot(dx, dy);
+    if (dist < VEC_EPS) continue;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const ext = dist - j.rest;
+    const a = j.a;
+    const b = j.b;
+    const rvx = (b ? b.vx : 0) - a.vx;
+    const rvy = (b ? b.vy : 0) - a.vy;
+    const rel = rvx * nx + rvy * ny;
+    const imp = (j.stiffness * ext + 6 * rel) * dt;
+    a.vx += imp * nx * a.invMass;
+    a.vy += imp * ny * a.invMass;
+    if (b) {
+      b.vx -= imp * nx * b.invMass;
+      b.vy -= imp * ny * b.invMass;
+    }
+  }
   // Integrate.
   for (const b of bodies) {
     if (b.static) continue;
     b.vy += world.gravity.y * dt;
     b.vx += world.gravity.x * dt + world.wind * dt * 0.4;
+    if (b.isBalloon) {
+      // A balloon lifts against whatever gravity is set: a steady net
+      // rise of 520 px/s^2, capped so it drifts up instead of rocketing.
+      b.vy -= (world.gravity.y + 520) * dt;
+      if (b.vy < -260) b.vy = -260;
+      if (b.y < 90) {
+        // Ceiling: the balloon floats at the top of the yard.
+        b.y = 90;
+        b.vy = Math.max(b.vy, 0);
+      }
+    }
     // Light air drag so chaos settles instead of sliding forever.
     b.vx *= 1 - 0.02 * dt * 60;
     b.vy *= 1 - 0.004 * dt * 60;
