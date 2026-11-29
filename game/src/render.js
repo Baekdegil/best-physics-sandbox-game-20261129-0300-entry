@@ -1,0 +1,384 @@
+// render.js — draws the whole scene on one canvas: sky, yard, materials
+// with grain and bolts, ropes that sag, impact dust, and the challenge
+// markers (tower line, gap, finish flag) the player is aiming at.
+
+import {
+  FLAG_X,
+  GROUND_Y,
+  PIT_LEFT,
+  PIT_RIGHT,
+  PIT_FLOOR_Y,
+  TOWER_LINE_Y,
+  WORLD_H,
+  WORLD_W,
+  materialOf,
+} from './world.js';
+
+export function makeParticles() {
+  return [];
+}
+
+export function puff(particles, x, y, n, color, speed) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = (speed || 90) * (0.3 + Math.random() * 0.7);
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 40,
+      life: 0.5 + Math.random() * 0.5,
+      age: 0,
+      size: 2 + Math.random() * 4,
+      color: color || '#cbb98f',
+    });
+  }
+}
+
+export function burst(particles, x, y, n, colors) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 120 + Math.random() * 260;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 80,
+      life: 0.6 + Math.random() * 0.7,
+      age: 0,
+      size: 3 + Math.random() * 5,
+      color: colors[i % colors.length],
+    });
+  }
+}
+
+export function updateParticles(particles, dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.age += dt;
+    if (p.age >= p.life) {
+      particles.splice(i, 1);
+      continue;
+    }
+    p.vy += 420 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+}
+
+function drawSky(ctx) {
+  const g = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  g.addColorStop(0, '#7ec3ee');
+  g.addColorStop(0.55, '#bfe3f7');
+  g.addColorStop(1, '#f6e8c8');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  // Sun.
+  ctx.fillStyle = '#ffd94d';
+  ctx.beginPath();
+  ctx.arc(1120, 96, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 217, 77, 0.25)';
+  ctx.beginPath();
+  ctx.arc(1120, 96, 66, 0, Math.PI * 2);
+  ctx.fill();
+  // Clouds.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const [cx, cy, s] of [
+    [180, 110, 1],
+    [520, 70, 0.7],
+    [830, 140, 0.85],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 30 * s, cy - 8 * s, 22 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 58 * s, cy, 24 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Distant hills.
+  ctx.fillStyle = '#9db98a';
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.quadraticCurveTo(320, 600, 640, GROUND_Y);
+  ctx.quadraticCurveTo(960, 620, 1280, GROUND_Y);
+  ctx.lineTo(1280, WORLD_H);
+  ctx.lineTo(0, WORLD_H);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawYard(ctx) {
+  // Ground slabs.
+  const slab = (x, w, top) => {
+    ctx.fillStyle = '#6b7a52';
+    ctx.fillRect(x, top, w, WORLD_H - top);
+    ctx.fillStyle = '#7d915f';
+    ctx.fillRect(x, top, w, 10);
+    ctx.fillStyle = '#5d6b47';
+    for (let gx = x + 26; gx < x + w; gx += 52) {
+      ctx.fillRect(gx, top + 14, 3, 26);
+    }
+  };
+  slab(0, PIT_LEFT, GROUND_Y);
+  slab(PIT_RIGHT, WORLD_W - PIT_RIGHT, GROUND_Y);
+  // Pit.
+  ctx.fillStyle = '#4a4238';
+  ctx.fillRect(PIT_LEFT, GROUND_Y, PIT_RIGHT - PIT_LEFT, WORLD_H - GROUND_Y);
+  ctx.fillStyle = '#6b5f4c';
+  ctx.fillRect(PIT_LEFT, PIT_FLOOR_Y, PIT_RIGHT - PIT_LEFT, 8);
+  // Tower target line.
+  ctx.strokeStyle = 'rgba(214, 48, 49, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 8]);
+  ctx.beginPath();
+  ctx.moveTo(330, TOWER_LINE_Y);
+  ctx.lineTo(650, TOWER_LINE_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#d63031';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('TOWER LINE — 11.5 m', 336, TOWER_LINE_Y - 10);
+  // Gap label, in the sky above the gap where the action bar cannot hide it.
+  ctx.fillStyle = 'rgba(40, 32, 22, 0.75)';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('THE GAP — bridge it!', (PIT_LEFT + PIT_RIGHT) / 2, GROUND_Y - 96);
+  // Finish flag.
+  ctx.fillStyle = '#2d3436';
+  ctx.fillRect(FLAG_X, GROUND_Y - 92, 5, 92);
+  ctx.fillStyle = '#00b894';
+  ctx.beginPath();
+  ctx.moveTo(FLAG_X + 5, GROUND_Y - 92);
+  ctx.lineTo(FLAG_X + 42, GROUND_Y - 80);
+  ctx.lineTo(FLAG_X + 5, GROUND_Y - 68);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#00b894';
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FINISH', FLAG_X + 4, GROUND_Y - 102);
+}
+
+function drawWoodGrain(ctx, b, mat) {
+  ctx.strokeStyle = mat.dark;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.55;
+  const lines = Math.max(2, Math.floor(b.w / 46));
+  for (let i = 0; i < lines; i++) {
+    const y = -b.h / 2 + ((i + 0.5) * b.h) / lines;
+    ctx.beginPath();
+    ctx.moveTo(-b.w / 2 + 6, y);
+    ctx.bezierCurveTo(
+      -b.w / 6,
+      y + 3,
+      b.w / 6,
+      y - 3,
+      b.w / 2 - 6,
+      y,
+    );
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // Nails at the corners.
+  ctx.fillStyle = mat.dark;
+  for (const [nx, ny] of [
+    [-b.w / 2 + 10, -b.h / 2 + 10],
+    [b.w / 2 - 10, -b.h / 2 + 10],
+    [-b.w / 2 + 10, b.h / 2 - 10],
+    [b.w / 2 - 10, b.h / 2 - 10],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(nx, ny, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawBody(ctx, b) {
+  const mat = materialOf(b.material);
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.angle);
+  ctx.shadowColor = 'rgba(20, 20, 20, 0.28)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 5;
+  if (b.shape === 'circle') {
+    ctx.fillStyle = mat.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = mat.dark;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    if (b.isWheel) {
+      // Hub and spokes so spin is visible.
+      ctx.fillStyle = mat.light;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = mat.dark;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * b.r * 0.38, Math.sin(a) * b.r * 0.38);
+        ctx.lineTo(Math.cos(a) * (b.r - 3), Math.sin(a) * (b.r - 3));
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#2d3436';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (b.isBomb) {
+      ctx.fillStyle = '#f5f6fa';
+      ctx.beginPath();
+      ctx.arc(0, -b.r * 0.45, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fdcb6e';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -b.r);
+      ctx.quadraticCurveTo(8, -b.r - 10, 14, -b.r - 6);
+      ctx.stroke();
+    } else {
+      // Shine so balls read as round.
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.arc(-b.r * 0.32, -b.r * 0.38, b.r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = mat.color;
+    ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = mat.dark;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+    if (b.material === 'wood') drawWoodGrain(ctx, b, mat);
+    if (b.material === 'metal') {
+      ctx.fillStyle = mat.light;
+      for (const [bx, by] of [
+        [-b.w / 2 + 9, -b.h / 2 + 9],
+        [b.w / 2 - 9, -b.h / 2 + 9],
+        [-b.w / 2 + 9, b.h / 2 - 9],
+        [b.w / 2 - 9, b.h / 2 - 9],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (b.material === 'stone') {
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.beginPath();
+      ctx.arc(-b.w / 5, -b.h / 6, 7, 0, Math.PI * 2);
+      ctx.arc(b.w / 4, b.h / 5, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (b.isChassis) {
+      ctx.fillStyle = '#e17055';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CART', 0, 5);
+    }
+  }
+  ctx.restore();
+}
+
+function drawJoints(ctx, world) {
+  for (const j of world.joints) {
+    if (j.kind === 'axle') continue;
+    const a = j.a;
+    const ca = Math.cos(a.angle);
+    const sa = Math.sin(a.angle);
+    const pax = a.x + j.ax * ca - j.ay * sa;
+    const pay = a.y + j.ax * sa + j.ay * ca;
+    let pbx = j.wx;
+    let pby = j.wy;
+    if (j.b) {
+      const b = j.b;
+      const cb = Math.cos(b.angle);
+      const sb = Math.sin(b.angle);
+      pbx = b.x + j.bx * cb - j.by * sb;
+      pby = b.y + j.bx * sb + j.by * cb;
+    }
+    // Ropes sag; rods stay straight.
+    ctx.strokeStyle =
+      j.strain > 0.28
+        ? `rgba(214, 48, 49, ${0.5 + j.strain})`
+        : j.color || '#3a2f22';
+    ctx.lineWidth = j.kind === 'rope' ? 3 : 5;
+    ctx.beginPath();
+    ctx.moveTo(pax, pay);
+    if (j.kind === 'rope') {
+      const mx = (pax + pbx) / 2;
+      const my = (pay + pby) / 2 + Math.hypot(pbx - pax, pby - pay) * 0.08 + 8;
+      ctx.quadraticCurveTo(mx, my, pbx, pby);
+    } else {
+      ctx.lineTo(pbx, pby);
+    }
+    ctx.stroke();
+  }
+  // Axles: small bolt where a wheel meets its chassis.
+  for (const j of world.joints) {
+    if (j.kind !== 'axle' || !j.b) continue;
+    ctx.fillStyle = '#2d3436';
+    ctx.beginPath();
+    ctx.arc(j.b.x, j.b.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawParticles(ctx, particles) {
+  for (const p of particles) {
+    ctx.globalAlpha = 1 - p.age / p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function renderScene(ctx, world, particles, ghost) {
+  ctx.clearRect(0, 0, WORLD_W, WORLD_H);
+  drawSky(ctx);
+  drawYard(ctx);
+  drawJoints(ctx, world);
+  for (const b of world.bodies) {
+    if (b.static && !b.isCrane && !b.isRamp) continue;
+    if (b.static && b.isCrane) {
+      // Crane is drawn as part of the scenery, still a body.
+      drawBody(ctx, b);
+      continue;
+    }
+    if (b.static) continue;
+    drawBody(ctx, b);
+  }
+  // Ramp drawn after bodies so its angle reads.
+  for (const b of world.bodies) {
+    if (b.static && b.isRamp) drawBody(ctx, b);
+  }
+  drawParticles(ctx, particles);
+  if (ghost && ghost.visible) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.translate(ghost.x, ghost.y);
+    ctx.rotate(ghost.angle);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#2d3436';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    if (ghost.shape === 'circle') {
+      ctx.beginPath();
+      ctx.arc(0, 0, ghost.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillRect(-ghost.w / 2, -ghost.h / 2, ghost.w, ghost.h);
+      ctx.strokeRect(-ghost.w / 2, -ghost.h / 2, ghost.w, ghost.h);
+    }
+    ctx.restore();
+  }
+}

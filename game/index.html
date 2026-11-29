@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumbleworks — a physics sandbox</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark">▣</span>
+      <span class="brand-name">TUMBLEWORKS</span>
+      <span class="brand-sub">build it · break it · beat it</span>
+    </div>
+    <div class="score-strip">
+      <span class="score-chip">SCORE <b id="score-val">0</b></span>
+      <span class="score-chip">PARTS <b id="parts-val">0</b></span>
+    </div>
+    <div class="top-buttons">
+      <button id="pause-btn" class="pill-btn">⏸ Pause</button>
+      <button id="gravity-btn" class="pill-btn">Gravity: Earth</button>
+      <button id="wind-btn" class="pill-btn">Wind: Calm</button>
+      <button id="sound-btn" class="pill-btn">Sound: On</button>
+    </div>
+  </header>
+
+  <aside id="toolbar" aria-label="Build toolbar"></aside>
+
+  <div id="material-box">
+    <label for="material-select">Material</label>
+    <select id="material-select">
+      <option value="wood">Wood — light, grippy</option>
+      <option value="metal">Steel — heavy, strong</option>
+      <option value="rubber">Rubber — bouncy</option>
+      <option value="ice">Ice — slippery</option>
+      <option value="stone">Stone — dense</option>
+    </select>
+  </div>
+
+  <section id="challenges" aria-label="Challenges">
+    <div class="challenge-card" id="tower-card">
+      <div class="challenge-head"><span class="challenge-emoji">🗼</span> Tower <b id="tower-val">0.0 m / 11.5 m</b></div>
+      <div class="challenge-bar"><div id="tower-bar"></div></div>
+      <div class="challenge-note">Stack parts above the red line</div>
+    </div>
+    <div class="challenge-card" id="bridge-card">
+      <div class="challenge-head"><span class="challenge-emoji">🌉</span> Bridge <b id="bridge-val">0%</b></div>
+      <div class="challenge-bar"><div id="bridge-bar"></div></div>
+      <div class="challenge-note">Span the gap so the cart can cross</div>
+    </div>
+    <div class="challenge-card" id="cart-card">
+      <div class="challenge-head"><span class="challenge-emoji">🏁</span> Cart run <b id="cart-val">0.0 m</b></div>
+      <div class="challenge-bar"><div id="cart-bar"></div></div>
+      <div class="challenge-note">Drive the cart to the finish flag</div>
+    </div>
+  </section>
+
+  <div id="action-bar">
+    <button id="motor-btn" class="action-btn drive">▶ Drive cart</button>
+    <button id="ball-btn" class="action-btn">💥 Drop the wrecking ball</button>
+    <button id="slowmo-btn" class="action-btn">Slow-mo</button>
+    <button id="undo-btn" class="action-btn">↩ Undo</button>
+    <button id="reset-btn" class="action-btn">↻ Rebuild yard</button>
+    <button id="clear-btn" class="action-btn">✕ Clear all</button>
+  </div>
+
+  <footer id="hintbar">
+    <span id="hint">Click to place a wooden block</span>
+    <span class="keys">1–0 tools · scroll rotates · G gravity · W wind · Space pause · Ctrl+Z undo · D wrecking ball</span>
+  </footer>
+
+  <div id="toast" role="status"></div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+/* Tumbleworks — interface styles. The game canvas is the whole stage;
+   the toolbar, challenges and bars float over it as panels. */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #22303c;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #2d3436;
+}
+
+#app {
+  position: relative;
+  width: 1280px;
+  height: 800px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #7ec3ee;
+}
+
+#game {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 800px;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+#topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+  background: rgba(20, 28, 36, 0.82);
+  color: #fff;
+  z-index: 5;
+}
+
+.brand { display: flex; align-items: baseline; gap: 8px; }
+.brand-mark { font-size: 22px; color: #fdcb6e; }
+.brand-name {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.brand-sub {
+  font-size: 12px;
+  color: #b2bec3;
+  letter-spacing: 0.4px;
+}
+
+.score-strip { display: flex; gap: 8px; margin-left: 6px; }
+.score-chip {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.score-chip b { color: #fdcb6e; font-size: 15px; margin-left: 4px; }
+
+.top-buttons { margin-left: auto; display: flex; gap: 6px; }
+.pill-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pill-btn:hover { background: rgba(255, 255, 255, 0.25); }
+
+#toolbar {
+  position: absolute;
+  left: 10px;
+  top: 64px;
+  width: 78px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 5;
+}
+
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 2px 6px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(45, 52, 54, 0.25);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: #2d3436;
+}
+.tool-btn:hover { border-color: #0984e3; }
+.tool-btn.active {
+  background: #ffeaa7;
+  border-color: #e17055;
+  box-shadow: 0 0 0 2px rgba(225, 112, 85, 0.45);
+}
+.tool-btn svg { width: 24px; height: 24px; stroke: #2d3436; stroke-width: 2; fill: #b07a3f; }
+.tool-btn[data-tool="ball"] svg,
+.tool-btn[data-tool="wheel"] svg { fill: #c0392b; }
+.tool-btn[data-tool="bomb"] svg { fill: #2d3436; }
+.tool-btn[data-tool="rope"] svg,
+.tool-btn[data-tool="pin"] svg,
+.tool-btn[data-tool="grab"] svg,
+.tool-btn[data-tool="erase"] svg { fill: none; }
+
+#material-box {
+  position: absolute;
+  left: 10px;
+  top: 664px;
+  width: 172px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(45, 52, 54, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+  z-index: 5;
+  font-size: 12px;
+}
+#material-box label { display: block; font-weight: 700; margin-bottom: 4px; }
+#material-select {
+  width: 100%;
+  font-size: 13px;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid #b2bec3;
+}
+
+#challenges {
+  position: absolute;
+  right: 10px;
+  top: 64px;
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 5;
+}
+
+.challenge-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(45, 52, 54, 0.25);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.challenge-card.done { border-color: #00b894; background: #e6f9f1; }
+.challenge-head { font-size: 14px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.challenge-head b { margin-left: auto; color: #0984e3; font-size: 13px; }
+.challenge-bar {
+  height: 8px;
+  background: #dfe6e9;
+  border-radius: 999px;
+  margin: 6px 0 4px;
+  overflow: hidden;
+}
+.challenge-bar div {
+  height: 100%;
+  width: 0%;
+  background: #0984e3;
+  border-radius: 999px;
+  transition: width 0.2s;
+}
+.challenge-card.done .challenge-bar div { background: #00b894; }
+.challenge-note { font-size: 11px; color: #636e72; }
+
+#action-bar {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 44px;
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+.action-btn {
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid rgba(45, 52, 54, 0.3);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #2d3436;
+  white-space: nowrap;
+}
+.action-btn:hover { border-color: #0984e3; }
+.action-btn.drive { background: #00b894; border-color: #00967c; color: #fff; }
+
+#hintbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  background: rgba(20, 28, 36, 0.82);
+  color: #dfe6e9;
+  font-size: 13px;
+  z-index: 5;
+}
+#hint { color: #fdcb6e; font-weight: 600; }
+.keys { margin-left: auto; font-size: 12px; color: #b2bec3; }
+
+#toast {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%) translateY(-8px);
+  background: rgba(45, 52, 54, 0.94);
+  color: #fff;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+  z-index: 8;
+  white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
