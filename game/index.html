@@ -24,6 +24,7 @@
       <button id="pause-btn" class="pill-btn">⏸ Pause</button>
       <button id="gravity-btn" class="pill-btn">Gravity: Earth</button>
       <button id="wind-btn" class="pill-btn">Wind: Calm</button>
+      <button id="storm-btn" class="pill-btn">Storm: Off</button>
       <button id="sound-btn" class="pill-btn">Sound: On</button>
     </div>
   </header>
@@ -38,6 +39,7 @@
       <option value="rubber">Rubber — bouncy</option>
       <option value="ice">Ice — slippery</option>
       <option value="stone">Stone — dense</option>
+      <option value="glass">Glass — light, fragile, shatters</option>
     </select>
   </div>
 
@@ -62,6 +64,11 @@
       <div class="challenge-bar"><div id="lift-bar"></div></div>
       <div class="challenge-note">Float a balloon past the sky line</div>
     </div>
+    <div class="challenge-card" id="siege-card">
+      <div class="challenge-head"><span class="challenge-emoji">🏰</span> Siege <b id="siege-val">0%</b></div>
+      <div class="challenge-bar"><div id="siege-bar"></div></div>
+      <div class="challenge-note">Topple the stone fort</div>
+    </div>
   </section>
 
   <div id="action-bar">
@@ -76,7 +83,7 @@
 
   <footer id="hintbar">
     <span id="hint">Click to place a wooden block</span>
-    <span class="keys">1–0 tools · B balloon · S spring · scroll rotates · G gravity · W wind · Space pause · Ctrl+Z undo · D wrecking ball</span>
+    <span class="keys">1–0 tools · B balloon · S spring · scroll rotates · G gravity · W wind · T storm · Space pause · Ctrl+Z undo · D wrecking ball</span>
   </footer>
 
   <div id="toast" role="status"></div>

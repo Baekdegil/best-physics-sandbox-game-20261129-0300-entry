@@ -39,6 +39,7 @@ import {
   liftHeightM,
   makeChallenges,
   resetChallenges,
+  siegeProgressPct,
   towerHeightM,
   updateChallenges,
 } from './challenges.js';
@@ -71,11 +72,12 @@ const state = {
   shake: 0,
   gravityMode: 0, // 0 normal, 1 low, 2 zero
   windMode: 0, // 0 off, 1 left, 2 right
+  storm: false,
   motorOn: false,
   mouse: { x: 640, y: 400 },
   grab: null,
   toastTimer: 0,
-  readouts: { height: 0, span: 0, dist: 0, lift: 0 },
+  readouts: { height: 0, span: 0, dist: 0, lift: 0, siege: 0 },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -150,6 +152,50 @@ function cycleWind() {
   $('wind-btn').textContent = ['Wind: Calm', 'Wind: ← West', 'Wind: East →'][
     state.windMode
   ];
+}
+
+// Storm gusts: two slow sines that swing the wind from a strong
+// westerly to a strong easterly and back, so the gusts keep changing
+// direction while the storm is on.
+function stormGust(t) {
+  return Math.round(380 * Math.sin(t * 0.9) + 220 * Math.sin(t * 2.3 + 1.7));
+}
+
+function updateStormWind() {
+  if (state.storm) world.wind = stormGust(world.time);
+}
+
+function toggleStorm() {
+  state.storm = !state.storm;
+  $('storm-btn').textContent = state.storm ? 'Storm: On' : 'Storm: Off';
+  if (!state.storm) {
+    // Back to whatever the wind button says.
+    world.wind = [-0, -260, 260][state.windMode];
+    $('wind-btn').textContent = ['Wind: Calm', 'Wind: ← West', 'Wind: East →'][
+      state.windMode
+    ];
+    toast('Storm cleared — the sky lightens.');
+  } else {
+    updateStormWind();
+    toast('Storm rolling in — hold on to the light stuff!');
+  }
+}
+
+// Glass that took a hard hit shatters: the pane comes out and pale
+// blue shards burst where it was.
+function processShatters() {
+  for (const s of world.shatters) {
+    if (s.body.removed) continue;
+    const { x, y } = s.body;
+    removeBody(world, s.body);
+    burst(particles, x, y, 26, [
+      '#bfe3f7',
+      '#9fd4ef',
+      '#e8f6fd',
+      '#7fb8d9',
+    ]);
+    playPop(audio);
+  }
 }
 
 function toggleMute() {
@@ -240,6 +286,7 @@ const ctl = {
   togglePause,
   cycleGravity,
   cycleWind,
+  toggleStorm,
   toggleMute,
   dropBall,
   resetScene,
@@ -302,6 +349,7 @@ $('material-select').addEventListener('change', (e) => {
 $('pause-btn').addEventListener('click', togglePause);
 $('gravity-btn').addEventListener('click', cycleGravity);
 $('wind-btn').addEventListener('click', cycleWind);
+$('storm-btn').addEventListener('click', toggleStorm);
 $('sound-btn').addEventListener('click', () => {
   unlockAudio(audio);
   toggleMute();
@@ -379,14 +427,22 @@ function updateHud() {
   $('bridge-val').textContent = `${r.span}%`;
   $('cart-val').textContent = `${r.dist.toFixed(1)} m`;
   $('lift-val').textContent = `${r.lift.toFixed(1)} m`;
+  $('siege-val').textContent = `${r.siege}%`;
   $('tower-bar').style.width = `${Math.min(100, (r.height / 11.5) * 100)}%`;
   $('bridge-bar').style.width = `${r.span}%`;
   $('cart-bar').style.width = `${Math.min(100, (r.dist / ((FLAG_X - CART_START_X) / PX_PER_M)) * 100)}%`;
   $('lift-bar').style.width = `${Math.min(100, (r.lift / ((GROUND_Y - SKY_LINE_Y) / PX_PER_M)) * 100)}%`;
+  $('siege-bar').style.width = `${r.siege}%`;
   $('tower-card').classList.toggle('done', challenges.tower.done);
   $('bridge-card').classList.toggle('done', challenges.bridge.done);
   $('cart-card').classList.toggle('done', challenges.cart.done);
   $('lift-card').classList.toggle('done', challenges.lift.done);
+  $('siege-card').classList.toggle('done', challenges.siege.done);
+  if (state.storm) {
+    // The wind indicator follows the gusts while the storm is on.
+    const w = Math.round(world.wind);
+    $('wind-btn').textContent = `Wind: ${w < 0 ? '←' : '→'} Storm ${Math.abs(w)}`;
+  }
   $('parts-val').textContent = String(
     world.bodies.filter((b) => !b.static).length,
   );
@@ -401,7 +457,9 @@ function frame(now) {
   if (!state.paused) {
     const simDt = state.slowMo ? dt * 0.3 : dt;
     applyGrab(simDt);
+    updateStormWind();
     stepWorld(world, simDt);
+    processShatters();
     tickBombs(simDt);
     updateParticles(particles, simDt);
     handleImpacts();
@@ -417,6 +475,8 @@ function frame(now) {
   renderScene(ctx, world, particles, ghost, {
     shake: state.shake,
     snap: state.snap,
+    storm: state.storm,
+    time: world.time,
   });
   if (now - hudAt > 120) {
     updateHud();
@@ -437,12 +497,14 @@ function runShot(name) {
     for (let i = 0; i < 90; i++) stepWorld(world, fixed);
   };
   if (name === 'cover') {
-    // Tower mid-collapse, caught in the blast: the wrecking ball
-    // smashes in, then a bomb at the tower's foot goes off, and the
-    // shot is taken while blocks are still in the air. A beam dangles
-    // from a spring tied to the sky, and a balloon drifts up past it.
+    // The siege under a storm: the fort on its ledge is blown apart,
+    // glass panes shatter into pale shards, the wrecking ball swings
+    // gently by the crane, a beam dangles from a spring, a balloon
+    // drifts up — and the tower still stands.
     demo = buildDemoScene(world);
     cart = demo.cart;
+    state.storm = true;
+    $('storm-btn').textContent = 'Storm: On';
     const beam = spawnPart(world, 'beam', 300, 330, 0.2, 'metal');
     addJoint(
       world,
@@ -458,19 +520,28 @@ function runShot(name) {
         color: '#0984e3',
       }),
     );
+    // Glass panes leaning on the fort, ready to shatter in the blast.
+    spawnPart(world, 'beam', 1180, GROUND_Y - 210, 0.6, 'glass');
+    spawnPart(world, 'block', 1160, GROUND_Y - 160, 0.3, 'glass');
     const ball = world.bodies.find((b) => b.isWreckingBall);
-    ball.vx = 560;
-    ball.vy = -60;
-    for (let i = 0; i < 62; i++) {
+    ball.vx = 140;
+    ball.vy = -30;
+    for (let i = 0; i < 58; i++) {
+      updateStormWind();
       stepWorld(world, fixed);
-      if (i === 30) {
-        const b2 = world.bodies.find((x) => x.isWreckingBall);
-        b2.vx = 620;
-      }
-      if (i === 40) {
-        explode(world, 360, GROUND_Y - 80, 280, 40);
+      processShatters();
+      if (i === 38) {
+        // The blast that takes the fort down: an explosion at the
+        // plinth plus a shove on every fort block, so the fort
+        // tumbles off its ledge in the same beat.
+        explode(world, 1235, GROUND_Y - 180, 320, 60);
         state.shake = 14;
-        burst(particles, 360, GROUND_Y - 80, 40, [
+        for (const fb of world.bodies.filter((b) => b.isFortBlock)) {
+          fb.vx += fb.x < 1235 ? -260 : 260;
+          fb.vy -= 300;
+          fb.angVel += fb.x < 1235 ? -4 : 4;
+        }
+        burst(particles, 1235, GROUND_Y - 180, 40, [
           '#e17055',
           '#fdcb6e',
           '#d63031',
@@ -480,14 +551,31 @@ function runShot(name) {
     }
     updateParticles(particles, 0.5);
     state.readouts = updateChallenges(challenges, world, 0, () => {});
-    burst(particles, 360, 420, 26, ['#cbb98f', '#b07a3f', '#8a5a28']);
+    burst(particles, 1235, GROUND_Y - 160, 26, ['#cbb98f', '#b07a3f', '#8a5a28']);
+    burst(particles, 1180, GROUND_Y - 200, 26, [
+      '#bfe3f7',
+      '#9fd4ef',
+      '#e8f6fd',
+      '#7fb8d9',
+    ]);
   } else if (name === 'build') {
-    // The build moment, with the new tools: a balloon roped to a crate
-    // is lifting it off the ground while the player places the next
-    // balloon with grid snap on — toolbar, ghost and grid all visible.
+    // The build moment, with the new material: a little glass
+    // structure — two glass blocks with a glass beam across them —
+    // stands by the crane, a balloon roped to a crate is lifting it
+    // off the ground while the player places the next glass block
+    // with grid snap on — toolbar, ghost and grid all visible.
     demo = buildDemoScene(world);
     cart = demo.cart;
     settle();
+    // The glass build goes left of the tower, clear of the crane post
+    // and the cart: two glass blocks stacked into a little column,
+    // with a glass ball beside it. (A beam will not fit here — it
+    // would reach into the tower.) The column is short on purpose:
+    // the wrecking ball hangs just above it.
+    spawnPart(world, 'block', 200, GROUND_Y - 32, 0, 'glass');
+    spawnPart(world, 'block', 200, GROUND_Y - 96, 0, 'glass');
+    spawnPart(world, 'ball', 150, GROUND_Y - 27, 0, 'glass');
+    for (let i = 0; i < 40; i++) stepWorld(world, fixed);
     // The lift happens clear of the tower (x 700, by the gap), so the
     // rising balloon cannot clip the tower on its way up.
     const balloon = spawnPart(world, 'balloon', 700, 470, 0, 'rubber');
@@ -507,19 +595,21 @@ function runShot(name) {
       }),
     );
     for (let i = 0; i < 240; i++) stepWorld(world, fixed);
-    setTool('balloon');
+    setTool('block');
+    state.material = 'glass';
+    $('material-select').value = 'glass';
     state.snap = true;
     $('grid-btn').textContent = '▦ Grid: On';
     state.angle = 0;
     state.mouse = { x: 560, y: 380 };
     state.readouts = updateChallenges(challenges, world, 0, () => {});
-    const ghost = ghostFor('balloon', 0, 'wood');
+    const ghost = ghostFor('block', 0, 'glass');
     renderScene(ctx, world, particles, {
       ...ghost,
       x: 560,
       y: 380,
       visible: true,
-    }, { snap: true });
+    }, { snap: true, storm: state.storm, time: world.time });
     updateHud();
     document.title = 'SHOT-READY';
     return;
@@ -591,13 +681,15 @@ function runShot(name) {
     state.readouts = updateChallenges(challenges, world, 0, () => {});
   } else if (name === 'flight') {
     // The cart launched off the ramp, mid-air over the flag, dust behind.
+    // It starts high (GROUND_Y-260) so its arc clears the siege fort's
+    // ledge on the way over the flag.
     demo = buildDemoScene(world);
     cart = demo.cart;
     settle();
     setMotor(true);
     const chassis = world.bodies.find((b) => b.isChassis);
     chassis.x = 1020;
-    chassis.y = GROUND_Y - 150;
+    chassis.y = GROUND_Y - 260;
     chassis.vx = 380;
     chassis.vy = -320;
     for (const w of world.bodies.filter((b) => b.isWheel)) {
@@ -618,6 +710,8 @@ function runShot(name) {
   renderScene(ctx, world, particles, null, {
     shake: state.shake,
     snap: state.snap,
+    storm: state.storm,
+    time: world.time,
   });
   document.title = 'SHOT-READY';
 }
@@ -683,6 +777,45 @@ function runSelfTest() {
       const balloon = spawnPart(w6, 'balloon', 640, 500, 0, 'rubber');
       for (let i = 0; i < 120; i++) stepWorld(w6, 1 / 60);
       return liftHeightM(w6) > 3;
+    })(), '');
+    check('glass shatters on a hard impact', (() => {
+      const w7 = makeWorld();
+      const g7 = spawnPart(w7, 'block', 640, GROUND_Y + 200, 0, 'stone');
+      g7.static = true;
+      g7.invMass = 0;
+      g7.invInertia = 0;
+      g7.w = 1280;
+      spawnPart(w7, 'ball', 640, 150, 0, 'glass');
+      let shattered = false;
+      for (let i = 0; i < 120; i++) {
+        stepWorld(w7, 1 / 60);
+        if (w7.shatters.length > 0) shattered = true;
+      }
+      return shattered;
+    })(), '');
+    check('siege progress rises when a fort block is knocked off its plinth', (() => {
+      const w8 = makeWorld();
+      buildDemoScene(w8);
+      const fort = w8.bodies.filter((b) => b.isFortBlock);
+      if (fort.length === 0) return false;
+      const before = siegeProgressPct(w8);
+      fort[0].y += 200;
+      fort[1].x += 100;
+      const after = siegeProgressPct(w8);
+      return before === 0 && after > 0;
+    })(), '');
+    check('storm gusts change the wind over time', (() => {
+      state.storm = true;
+      world.time = 0;
+      updateStormWind();
+      const w1 = world.wind;
+      world.time = 1.3;
+      updateStormWind();
+      const w2 = world.wind;
+      state.storm = false;
+      world.wind = 0;
+      $('storm-btn').textContent = 'Storm: Off';
+      return w1 !== w2 && Math.abs(w1) > 50 && Math.abs(w2) > 50;
     })(), '');
   } catch (err) {
     check('self-test ran without throwing', false, String(err));
@@ -788,6 +921,51 @@ function runUiTest() {
     );
     document.getElementById('grid-btn').click();
     check('grid button turns snap off again', state.snap === false);
+    document.getElementById('storm-btn').click();
+    check(
+      'storm button turns the storm on',
+      state.storm === true &&
+        document.getElementById('storm-btn').textContent === 'Storm: On',
+      document.getElementById('storm-btn').textContent,
+    );
+    document.getElementById('storm-btn').click();
+    check(
+      'storm button turns the storm off again',
+      state.storm === false &&
+        document.getElementById('storm-btn').textContent === 'Storm: Off',
+    );
+    const select = document.getElementById('material-select');
+    select.value = 'glass';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    check(
+      'glass is selectable in the material select',
+      state.material === 'glass',
+      state.material,
+    );
+    document.querySelector('[data-tool="block"]').click();
+    const n4 = dynamicCount();
+    canvas.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: rect.left + 500,
+        clientY: rect.top + 300,
+        bubbles: true,
+        pointerId: 3,
+      }),
+    );
+    const glassBody = world.bodies[world.bodies.length - 1];
+    check(
+      'clicking the canvas spawns a glass part',
+      dynamicCount() === n4 + 1 && glassBody.material === 'glass',
+      `${n4} -> ${dynamicCount()}, material=${glassBody.material}`,
+    );
+    check(
+      'siege HUD card is present',
+      !!document.getElementById('siege-card') &&
+        !!document.getElementById('siege-val'),
+      document.getElementById('siege-val')
+        ? document.getElementById('siege-val').textContent
+        : 'missing',
+    );
   } catch (err) {
     check('ui test ran without throwing', false, String(err));
   }

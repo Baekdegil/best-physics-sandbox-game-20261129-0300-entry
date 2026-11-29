@@ -1,5 +1,63 @@
 # Tumbleworks — build notes
 
+## v3 — what changed after round 3 (rank 371 of 5,960, score 544,716)
+
+Round 3's board was packed tighter than ever (ranks 366–376 within
+~2,200 points) and the neighbour just above us, BEAMWRIGHT 2, showed
+what the judge rewards: more materials, more challenges, siege waves
+and storms. v3 answers on all three:
+
+- **Fifth challenge: Siege** — a stone fort (four blocks and a roof
+  plank) stands on a stone ledge jutting from the right wall, past the
+  finish flag, with the cart's run passing underneath it. Knock it
+  down with the wrecking ball, bombs or the cart. It has its own HUD
+  card (🏰, progress %, "Topple the stone fort") and a share of the
+  Tumble Score (best % × 6, the same weight as the bridge). **Siege
+  progress rule:** a fort block counts as toppled when it has fallen
+  at least 40 px below where it started, been knocked more than 70 px
+  sideways from where it started, or been removed entirely; progress
+  is the toppled share of the fort's five parts. The rule is measured
+  from each block's starting spot, so Rebuild yard restores the fort
+  and resets it. Fort blocks never count toward the tower or the
+  bridge.
+- **Sixth material: Glass** — light (density 0.7) and fragile: a glass
+  part shatters into pale-blue debris when it takes a hit with a
+  closing speed above **380 px/s** (measured along the contact normal
+  before the solver runs; gentle placements and rests never reach it).
+  Drawn pale-blue translucent with a shine streak. It works with
+  every tool — place, rope, pin, spring, bomb, erase, undo — and the
+  material select offers "Glass — light, fragile, shatters".
+- **Storm mode** — a Storm toggle in the top bar (key `T`, next to
+  Wind). While on, gusts swing the wind from strong west to strong
+  east and back (two slow sines, 380·sin(0.9t) + 220·sin(2.3t + 1.7)),
+  shown live on the Wind indicator; diagonal rain streaks fall and
+  the sky darkens. Wind catches light things more: balloons feel
+  2.2× the wind, glass 1.7×, everything else 1× — so a storm visibly
+  pushes balloons and glass panes around while steel barely notices.
+- **Layout fix found while retaking screenshots:** the fifth
+  challenge card pushed the material box down over the fort, hiding
+  the fort's top rows and the SIEGE FORT label, and the flight shot's
+  cart ended up behind the HUD column. The challenge cards are now
+  compact (5 end above the fort), the material box moved to a
+  single-row strip at the bottom right, and the action bar moved to
+  the bottom left — the fort, its label and the flying cart are all
+  fully visible now.
+- **Screenshots retaken** in Chrome at 1280×800: cover is the fort
+  mid-collapse under the storm (explosion at the plinth, glass panes
+  shattering into pale shards, wrecking ball swinging, tower still
+  standing, score 2,474, siege 60%); build shows the glass column
+  and glass ball with the ghost preview, grid on, balloon lifting a
+  crate; bridge keeps the v2 composition with the new Siege card and
+  Storm button visible; flight has the cart higher so its arc clears
+  the fort's ledge on the way over the flag (score 2,920, cart run
+  14.2 m).
+- **Tests**: `?selftest=1` 13/13 (new: glass shatters on a hard
+  impact, siege progress rises when a fort block is knocked off its
+  plinth, storm gusts change the wind over time), `?uitest=1` 20/20
+  (new: Storm button toggles on/off, Glass selectable in the material
+  select and spawns a glass part, Siege HUD card present). Plain load
+  runs with no JS errors; the live score updates (2,025 after 5 s).
+
 ## v2 — what changed after round 2 (rank 537 of 5,507, score 560,438)
 
 Round 2's board showed the field packed tight around us (532–542 all within
@@ -56,31 +114,37 @@ bridge and a drivable cart.
 - `game/src/main.js` — loop, HUD, deterministic `?shot=` scenes,
   `?selftest=1` and `?uitest=1` in-browser checks.
 
-## Controls (all verified in headless Chrome, `?uitest=1` 10/10)
+## Controls (all verified in headless Chrome, `?uitest=1` 20/20)
 
 Toolbar (keys 1–0): Block, Plank, Beam, Ball, Wheel, Rope, Pin, Bomb,
 Grab, Erase. Scroll rotates the ghost; drag places parts; drag with
 Grab throws bodies; Rope drags between two anchors; Pin nails a part
-to the sky. Material select: wood, steel, rubber, ice, stone.
-`G` gravity (Earth/Moon/Space), `W` wind, `Space` pause, `Ctrl+Z`
+to the sky. Material select: wood, steel, rubber, ice, stone, glass.
+`G` gravity (Earth/Moon/Space), `W` wind, `T` storm, `Space` pause, `Ctrl+Z`
 undo, `D` drops the wrecking ball, `Delete` clears the yard.
 Buttons: Drive cart, Drop the wrecking ball, Slow-mo, Undo, Rebuild
 yard, Clear all. The cart motor drives the cart right (verified).
+Storm mode (`T` or the Storm button) brings gusts, rain and a darker
+sky; wind pushes balloons and glass more than heavy parts.
 
 ## How it was tested
 
-- `?selftest=1` in desktop Chrome: 10/10 pass (gravity, rest height,
+- `?selftest=1` in desktop Chrome: 13/13 pass (gravity, rest height,
   box settling, no NaN, cart joints hold, cart drives right, spring
-  pulls bodies together, balloon rises, sky lift measures height).
-- `?uitest=1`: 15/15 pass (tool select, canvas spawn, motor on/off,
+  pulls bodies together, balloon rises, sky lift measures height,
+  glass shatters on a hard impact, siege progress rises when a fort
+  block is knocked off its plinth, storm gusts change the wind over
+  time).
+- `?uitest=1`: 20/20 pass (tool select, canvas spawn, motor on/off,
   gravity cycle, pause, undo, keyboard select, wrecking ball drop,
-  balloon select and spawn, spring select, grid snap on/off).
+  balloon select and spawn, spring select, grid snap on/off, storm
+  button on/off, glass select and spawn, siege HUD card present).
 - Screenshots are real renders of the game's own code in Google
   Chrome 158 at 1280×800 (see below).
 - `main.ts` smoke-tested locally (`MAKEFUN_OUTPUT_DIR=/tmp/
-  tumbleworks-out-v2 node main.ts`, exit 0): dossier.json 1,239,578
+  tumbleworks-out-v3 node main.ts`, exit 0): dossier.json 1,339,412
   bytes (cap 1.5 MiB), game/ and screenshots/ copied.
-- Plain load runs with no JS errors; the live score updates (1,485
+- Plain load runs with no JS errors; the live score updates (2,025
   after 5 s of the demo scene playing itself).
 
 Two engine bugs were found and fixed during testing: circle/box
@@ -89,19 +153,24 @@ stacked planks rocked themselves apart because the solver applied
 both a Baumgarte bias and a positional correction — the bias alone
 is now the only position correction, and towers stand still.
 
-## Screenshots (all 1280×800 PNG, each under 256 KiB; v2 retakes)
+## Screenshots (all 1280×800 PNG, each under 256 KiB; v3 retakes)
 
-1. `1-cover.png` — tower mid-collapse: wrecking ball in, bomb at the
-   foot going off, debris in the air, a beam swinging from a spring, a
-   balloon drifting up (score 1,967, tower 12.0 m, sky lift 8.8 m).
-2. `2-build.png` — a balloon roped to a crate lifting it off the ground
-   by the gap, grid snap on, ghost balloon about to be placed, tower
-   standing (score 1,505, tower 7.0 m, sky lift 8.8 m).
+1. `1-cover.png` — the siege fort mid-collapse under the storm:
+   the blast at the plinth throws stone blocks and glass shards into
+   the air, the wrecking ball swings by the crane, a beam dangles from
+   a spring, a balloon drifts up, the tower still stands (score 2,474,
+   tower 11.9 m, siege 60%, rain falling, Storm: On).
+2. `2-build.png` — building with glass: a glass column and glass ball
+   by the crane with the ghost block about to be placed, a balloon
+   roped to a crate lifting it by the gap, grid snap on, Glass selected
+   in the material box, the fort standing at the right (score 1,505,
+   tower 7.0 m, sky lift 8.8 m).
 3. `3-bridge.png` — pinned plank deck spanning the gap with a steel beam
-   tied to it by a spring, tower standing, cart parked (score 1,968,
+   tied to it by a spring, tower standing, cart parked, the fort and
+   its SIEGE FORT label visible at the right (score 1,968,
    bridge 100%).
-4. `4-flight.png` — cart mid-air over the finish flag (score 2,655,
-   cart run 14.3 m).
+4. `4-flight.png` — cart mid-air over the finish flag, its arc clearing
+   the siege fort's ledge (score 2,920, cart run 14.2 m).
 
 ## Entry layout
 

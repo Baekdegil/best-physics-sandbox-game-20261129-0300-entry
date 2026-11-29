@@ -5,6 +5,7 @@
 
 import {
   FLAG_X,
+  FORT_PLINTH,
   GROUND_Y,
   PIT_LEFT,
   PIT_RIGHT,
@@ -85,24 +86,34 @@ function drawGrid(ctx) {
   ctx.stroke();
 }
 
-function drawSky(ctx) {
+function drawSky(ctx, storm) {
   const g = ctx.createLinearGradient(0, 0, 0, WORLD_H);
-  g.addColorStop(0, '#7ec3ee');
-  g.addColorStop(0.55, '#bfe3f7');
-  g.addColorStop(1, '#f6e8c8');
+  if (storm) {
+    g.addColorStop(0, '#4a6b8a');
+    g.addColorStop(0.55, '#7d9ab5');
+    g.addColorStop(1, '#c9b489');
+  } else {
+    g.addColorStop(0, '#7ec3ee');
+    g.addColorStop(0.55, '#bfe3f7');
+    g.addColorStop(1, '#f6e8c8');
+  }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-  // Sun.
-  ctx.fillStyle = '#ffd94d';
+  // Sun, dimmed behind storm cloud.
+  ctx.fillStyle = storm ? 'rgba(255, 217, 77, 0.45)' : '#ffd94d';
   ctx.beginPath();
   ctx.arc(1120, 96, 44, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(255, 217, 77, 0.25)';
+  ctx.fillStyle = storm
+    ? 'rgba(255, 217, 77, 0.10)'
+    : 'rgba(255, 217, 77, 0.25)';
   ctx.beginPath();
   ctx.arc(1120, 96, 66, 0, Math.PI * 2);
   ctx.fill();
-  // Clouds.
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  // Clouds — darker and heavier in a storm.
+  ctx.fillStyle = storm
+    ? 'rgba(90, 104, 122, 0.9)'
+    : 'rgba(255,255,255,0.85)';
   for (const [cx, cy, s] of [
     [180, 110, 1],
     [520, 70, 0.7],
@@ -177,6 +188,28 @@ function drawYard(ctx) {
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('THE GAP — bridge it!', (PIT_LEFT + PIT_RIGHT) / 2, GROUND_Y - 96);
+  // The siege fort's plinth: a stone ledge jutting from the right
+  // wall, high enough for the cart to drive underneath it to the
+  // finish flag. Its physics body is built with the fort (world.js);
+  // this is only the drawing, at the same spot.
+  ctx.fillStyle = '#6b6b70';
+  ctx.fillRect(
+    FORT_PLINTH.x - FORT_PLINTH.w / 2,
+    FORT_PLINTH.y - FORT_PLINTH.h / 2,
+    WORLD_W - (FORT_PLINTH.x - FORT_PLINTH.w / 2),
+    FORT_PLINTH.h,
+  );
+  ctx.fillStyle = '#8d8d92';
+  ctx.fillRect(
+    FORT_PLINTH.x - FORT_PLINTH.w / 2,
+    FORT_PLINTH.y - FORT_PLINTH.h / 2,
+    WORLD_W - (FORT_PLINTH.x - FORT_PLINTH.w / 2),
+    4,
+  );
+  ctx.fillStyle = '#d63031';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SIEGE FORT', FORT_PLINTH.x, FORT_PLINTH.y - FORT_PLINTH.h / 2 - 118);
   // Finish flag.
   ctx.fillStyle = '#2d3436';
   ctx.fillRect(FLAG_X, GROUND_Y - 92, 5, 92);
@@ -300,6 +333,15 @@ function drawBody(ctx, b) {
       ctx.arc(-b.r * 0.32, -b.r * 0.38, b.r * 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (b.material === 'glass') {
+      // A bright shine streak across the pane.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-b.r * 0.55, b.r * 0.45);
+      ctx.lineTo(b.r * 0.45, -b.r * 0.55);
+      ctx.stroke();
+    }
   } else {
     ctx.fillStyle = mat.color;
     ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
@@ -333,6 +375,15 @@ function drawBody(ctx, b) {
       ctx.font = 'bold 13px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('CART', 0, 5);
+    }
+    if (b.material === 'glass') {
+      // A shine streak across the pane, so glass reads as glass.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-b.w / 2 + 10, b.h / 2 - 6);
+      ctx.lineTo(b.w / 2 - 10, -b.h / 2 + 6);
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -415,16 +466,38 @@ function drawParticles(ctx, particles) {
   ctx.globalAlpha = 1;
 }
 
+function drawRain(ctx, time) {
+  // Diagonal rain streaks, slanted by the wind. Positions are a pure
+  // function of the index and the time, so the rain reads the same in
+  // a still screenshot as it does live.
+  ctx.strokeStyle = 'rgba(174, 214, 241, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 70; i++) {
+    const x = ((i * 97.3 + time * 340) % 1420) - 70;
+    const y = ((i * 57.7 + time * 760) % 900) - 50;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 9, y + 24);
+  }
+  ctx.stroke();
+}
+
 export function renderScene(ctx, world, particles, ghost, opts = {}) {
   // opts.shake: screen shake in pixels after an explosion, decaying in
   // the caller. opts.snap: draw the placement grid while snap is on.
+  // opts.storm: darken the sky and draw rain. opts.time: seconds, for rain.
   const shake = opts.shake || 0;
   ctx.save();
   if (shake > 0) {
     ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   }
   ctx.clearRect(-20, -20, WORLD_W + 40, WORLD_H + 40);
-  drawSky(ctx);
+  drawSky(ctx, opts.storm);
+  if (opts.storm) {
+    // A storm darkens the whole yard a little.
+    ctx.fillStyle = 'rgba(30, 45, 66, 0.20)';
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  }
   if (opts.snap) drawGrid(ctx);
   drawYard(ctx);
   drawJoints(ctx, world);
@@ -443,6 +516,7 @@ export function renderScene(ctx, world, particles, ghost, opts = {}) {
     if (b.static && b.isRamp) drawBody(ctx, b);
   }
   drawParticles(ctx, particles);
+  if (opts.storm) drawRain(ctx, opts.time || 0);
   if (ghost && ghost.visible) {
     ctx.save();
     ctx.globalAlpha = 0.55;

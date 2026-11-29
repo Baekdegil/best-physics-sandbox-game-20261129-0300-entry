@@ -444,6 +444,7 @@ export function makeWorld() {
     steps: 0,
     impacts: [], // {x, y, strength} for sound + particles, filled per step
     breaks: [], // joints that snapped this step
+    shatters: [], // glass bodies that took a hard hit this step
   };
 }
 
@@ -485,6 +486,7 @@ export function explode(world, x, y, radius, power) {
 export function stepWorld(world, dt) {
   world.impacts.length = 0;
   world.breaks.length = 0;
+  world.shatters.length = 0;
   const sub = 2;
   const h = dt / sub;
   for (let s = 0; s < sub; s++) {
@@ -492,6 +494,30 @@ export function stepWorld(world, dt) {
   }
   world.time += dt;
   world.steps++;
+}
+
+// Wind catches light things more: balloons billow, glass panes
+// sail, heavy steel barely notices. The factor multiplies the wind
+// acceleration, so it stays fair in calm air (wind 0 changes nothing).
+export function windFactor(b) {
+  if (b.isBalloon) return 2.2;
+  if (b.material === 'glass') return 1.7;
+  return 1;
+}
+
+// Glass shatters on a hard hit: a closing speed above this, in px/s,
+// breaks the pane into debris instead of bouncing it.
+export const GLASS_SHATTER_SPEED = 380;
+
+function noteGlassShatter(world, a, b, nx, ny) {
+  // Closing speed along the contact normal, before the solver runs.
+  const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+  if (vn >= -GLASS_SHATTER_SPEED) return;
+  for (const body of [a, b]) {
+    if (body.material !== 'glass' || body.static) continue;
+    if (world.shatters.some((s) => s.body === body)) continue;
+    world.shatters.push({ body, x: body.x, y: body.y });
+  }
 }
 
 function stepOnce(world, dt) {
@@ -536,7 +562,7 @@ function stepOnce(world, dt) {
   for (const b of bodies) {
     if (b.static) continue;
     b.vy += world.gravity.y * dt;
-    b.vx += world.gravity.x * dt + world.wind * dt * 0.4;
+    b.vx += world.gravity.x * dt + world.wind * dt * 0.4 * windFactor(b);
     if (b.isBalloon) {
       // A balloon lifts against whatever gravity is set: a steady net
       // rise of 520 px/s^2, capped so it drifts up instead of rocketing.
@@ -574,6 +600,7 @@ function stepOnce(world, dt) {
       const found = collidePair(a, b);
       if (!found) continue;
       for (const f of found) {
+        noteGlassShatter(world, a, b, f.nx, f.ny);
         contacts.push({
           a,
           b,

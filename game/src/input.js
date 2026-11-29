@@ -275,6 +275,8 @@ export function bindInput(canvas, ctl) {
       ctl.cycleGravity();
     } else if (e.key === 'w' || e.key === 'W') {
       ctl.cycleWind();
+    } else if (e.key === 't' || e.key === 'T') {
+      ctl.toggleStorm();
     } else if (e.key === 'm' || e.key === 'M') {
       ctl.toggleMute();
     } else if (e.key === 'd' || e.key === 'D') {

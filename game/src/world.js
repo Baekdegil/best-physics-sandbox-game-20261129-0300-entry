@@ -68,6 +68,15 @@ export const MATERIALS = {
     dark: '#565659',
     light: '#a9a9ad',
   },
+  glass: {
+    label: 'Glass',
+    density: 0.7,
+    friction: 0.3,
+    restitution: 0.15,
+    color: 'rgba(190, 225, 245, 0.72)',
+    dark: '#7fb8d9',
+    light: 'rgba(255, 255, 255, 0.85)',
+  },
 };
 
 export function materialOf(name) {
@@ -329,8 +338,62 @@ export function buildDemoTower(world) {
   return parts;
 }
 
+// The siege fort: a small stone fort on its own plinth at the far
+// right of the yard, past the finish flag, with the cart's run passing
+// underneath the plinth. The plinth is drawn as scenery (render.js);
+// the fort itself is dynamic stone the player knocks down with the
+// wrecking ball, bombs or the cart. Its blocks are flagged so the
+// siege challenge can track them and the tower/bridge challenges
+// ignore them.
+export const FORT_PLINTH = { x: 1235, y: GROUND_Y - 120, w: 100, h: 20 };
+
+export function buildFort(world) {
+  const parts = [];
+  // The plinth the fort stands on: a static ledge (drawn in render.js),
+  // high enough for the cart to drive underneath it to the flag.
+  addBody(
+    world,
+    makeBody({
+      shape: 'box',
+      x: FORT_PLINTH.x,
+      y: FORT_PLINTH.y,
+      w: FORT_PLINTH.w,
+      h: FORT_PLINTH.h,
+      static: true,
+      material: 'stone',
+      color: '#6b6b70',
+      friction: 0.7,
+    }),
+  );
+  const top = FORT_PLINTH.y - FORT_PLINTH.h / 2; // plinth top, GROUND_Y-130
+  const block = (x, y) => {
+    const b = spawnPart(world, 'block', x, y, 0, 'stone');
+    b.w = 44;
+    b.h = 44;
+    b.isFortBlock = true;
+    b.fortStartX = x;
+    b.fortStartY = y;
+    parts.push(b);
+    return b;
+  };
+  // Two rows of two, then a roof plank across the top.
+  block(1213, top - 22);
+  block(1257, top - 22);
+  block(1213, top - 66);
+  block(1257, top - 66);
+  const roof = spawnPart(world, 'plank', 1235, top - 96, 0, 'wood');
+  roof.w = 110;
+  roof.h = 14;
+  roof.isFortBlock = true;
+  roof.fortStartX = 1235;
+  roof.fortStartY = top - 96;
+  parts.push(roof);
+  return parts;
+}
+
 export function buildDemoScene(world) {
   buildLevel(world);
+  buildFort(world);
   buildDemoTower(world);
   // The cart starts right of the tower, with a clear run to the gap.
   const cart = buildCart(world, CART_START_X, GROUND_Y - 62, false);
@@ -362,6 +425,9 @@ export function snapshotWorld(world) {
       isBalloon: !!b.isBalloon,
       isChassis: !!b.isChassis,
       isWreckingBall: !!b.isWreckingBall,
+      isFortBlock: !!b.isFortBlock,
+      fortStartX: b.fortStartX ?? b.x,
+      fortStartY: b.fortStartY ?? b.y,
     })),
     joints: world.joints
       .map((j) => ({
@@ -412,6 +478,9 @@ export function restoreWorld(world, snap) {
     body.isBalloon = s.isBalloon;
     body.isChassis = s.isChassis;
     body.isWreckingBall = s.isWreckingBall;
+    body.isFortBlock = s.isFortBlock;
+    body.fortStartX = s.fortStartX;
+    body.fortStartY = s.fortStartY;
     addBody(world, body);
     return body;
   });

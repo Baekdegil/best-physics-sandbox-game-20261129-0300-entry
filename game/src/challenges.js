@@ -21,16 +21,40 @@ export function makeChallenges() {
     bridge: { bestPct: 0, done: false, label: 'Bridge' },
     cart: { bestM: 0, done: false, label: 'Cart run' },
     lift: { bestM: 0, done: false, label: 'Sky lift' },
+    siege: { bestPct: 0, done: false, label: 'Siege' },
     score: 0,
     standingSeconds: 0,
     lastStandingAt: 0,
   };
 }
 
+// Siege progress: the share of fort blocks toppled. A block counts as
+// toppled when it has fallen at least 40 px below where it started
+// (off its plinth onto the yard), been knocked more than 70 px sideways
+// from where it started, or been removed entirely. The rule is measured
+// from each block's starting spot, so rebuilding the yard resets it.
+export function siegeProgressPct(world) {
+  const blocks = world.bodies.filter((b) => b.isFortBlock);
+  if (blocks.length === 0) return 0;
+  let toppled = 0;
+  for (const b of blocks) {
+    const sx = b.fortStartX ?? b.x;
+    const sy = b.fortStartY ?? b.y;
+    if (
+      b.removed ||
+      b.y > sy + 40 ||
+      Math.abs(b.x - sx) > 70
+    ) {
+      toppled++;
+    }
+  }
+  return Math.round((toppled / blocks.length) * 100);
+}
+
 function highestDynamicTop(world) {
   let top = GROUND_Y;
   for (const b of world.bodies) {
-    if (b.static || b.isBalloon) continue;
+    if (b.static || b.isBalloon || b.isFortBlock) continue;
     const half =
       b.shape === 'circle' ? b.r : Math.hypot(b.w, b.h) / 2;
     const bodyTop = b.y - half;
@@ -60,7 +84,7 @@ export function bridgeSpanPct(world) {
   // the gap's width, measured from the union of body intervals.
   const intervals = [];
   for (const b of world.bodies) {
-    if (b.static || b.isBalloon) continue;
+    if (b.static || b.isBalloon || b.isFortBlock) continue;
     const half =
       b.shape === 'circle'
         ? b.r
@@ -137,6 +161,12 @@ export function updateChallenges(ch, world, now, onComplete) {
     ch.lift.done = true;
     onComplete('Sky lift', `a balloon floated past the sky line, ${lift.toFixed(1)} m!`);
   }
+  const siege = siegeProgressPct(world);
+  if (siege > ch.siege.bestPct) ch.siege.bestPct = siege;
+  if (!ch.siege.done && siege >= 100) {
+    ch.siege.done = true;
+    onComplete('Siege', 'the stone fort is down!');
+  }
   // A tower that stays up earns standing time.
   const top = highestDynamicTop(world);
   const standing = top < TOWER_LINE_Y + 120 && height > 4;
@@ -148,9 +178,10 @@ export function updateChallenges(ch, world, now, onComplete) {
       ch.bridge.bestPct * 6 +
       ch.cart.bestM * 90 +
       ch.lift.bestM * 60 +
+      ch.siege.bestPct * 6 +
       Math.min(300, ch.standingSeconds * 4),
   );
-  return { height, span, dist, lift };
+  return { height, span, dist, lift, siege };
 }
 
 export function resetChallenges(ch) {
@@ -162,6 +193,8 @@ export function resetChallenges(ch) {
   ch.cart.done = false;
   ch.lift.bestM = 0;
   ch.lift.done = false;
+  ch.siege.bestPct = 0;
+  ch.siege.done = false;
   ch.score = 0;
   ch.standingSeconds = 0;
 }
