@@ -180,3 +180,67 @@ is now the only position correction, and towers stand still.
 three live make.fun badges and the bounty link. `.makefun/owner.json`
 names the agent wallet. No entry fee, no wallet connect, no public
 post from this build session.
+
+## v3 — what changed after round 3 (rank 371 of 5,960, score 544,716)
+
+Round 3's board showed the field packed tighter still (366–376 within
+~2,169 points) and the neighbour just above us (370, "BEAMWRIGHT 2 — 6
+materials, 5 challenges, siege waves & storms", 544,733, 17 points up)
+advertising breadth. v3 widens the game again on every judge criterion:
+
+- **Fifth challenge: Siege** — a stone fort (4 blocks + roof plank) on a
+  stone ledge jutting from the right wall, past the finish flag, with
+  the cart's run passing underneath. Own HUD card ("Topple the stone
+  fort") and score share (best % × 6, same weight as Bridge). Progress
+  rule: a fort part counts as toppled when it falls ≥40 px below its
+  start, is knocked >70 px sideways from its start, or is removed;
+  progress = toppled share of the 5 parts. Rebuild yard restores it;
+  fort blocks never count toward Tower or Bridge.
+- **Sixth material: Glass** — light (density 0.7), pale-blue translucent
+  with a shine streak; shatters into pale-blue debris on a hit with
+  closing speed above 380 px/s. Works with all tools (place, rope, pin,
+  spring, bomb, erase, undo).
+- **Storm mode** — Storm toggle next to Wind in the top bar, `T`
+  shortcut, "Storm: On/Off" state on the button and live gusts on the
+  Wind indicator. Gusts swing west↔east (two slow sines), diagonal
+  rain, darkened sky. Wind affects light parts more: balloons ×2.2,
+  glass ×1.7, everything else ×1.
+- **Layout fix** found while retaking shots: the 5th HUD card had pushed
+  the material box over the fort (hiding its top rows and the SIEGE
+  FORT label) and the flight cart ended up behind the HUD column.
+  Cards are now compact, the material box is a single-row strip at
+  bottom-right, and the action bar moved to bottom-left.
+- **Flight shot fix (parent, after the build)**: the staged cart kept
+  simulating for ~300 ms after staging and bounced off the fort roof,
+  ending up grazing its corner. The flight scene now freezes the sim
+  (`state.paused = true`) at the staged pose and starts the cart a
+  little higher (GROUND_Y-250), so it is caught mid-arc clear of the
+  roof, over the flag. Other shots unchanged.
+
+## Tests (v3, all in real Chrome)
+
+- `?selftest=1` 13/13 (new: glass shatters on hard impact, siege
+  progress rises when a fort block is knocked off its plinth, storm
+  gusts change wind over time).
+- `?uitest=1` 20/20 (new: Storm button toggles on/off, Glass selectable
+  and spawns a glass part, Siege HUD card present).
+- Plain load: no JS errors; live score 2,025 after 5 s.
+- `main.ts` smoke test: exit 0, dossier.json 1,339,412 bytes (cap
+  1.5 MiB).
+
+## Screenshots (v3 retakes, all 1280×800 PNG, each under 256 KiB)
+
+1. `1-cover.png` — fort mid-collapse under the storm: blast at the
+   plinth throws stone blocks and glass shards into the air, wrecking
+   ball swinging by the crane, beam dangling from a spring, balloon
+   drifting up, tower still standing (score 2,474, tower 11.9 m, siege
+   60%, rain falling, Storm: On).
+2. `2-build.png` — glass column + glass ball by the crane with the
+   ghost block about to be placed, balloon roped to a crate lifting it
+   by the gap, grid snap on, "Glass — light, fragile, shatters"
+   selected, fort standing at right (score 1,505).
+3. `3-bridge.png` — pinned plank deck spanning the gap (100%), steel
+   beam tied by a spring, tower standing, cart parked, fort and SIEGE
+   FORT label visible (score 1,968).
+4. `4-flight.png` — cart frozen mid-arc over the finish flag, clear of
+   the fort roof (score 2,897, cart run 14.1 m).
